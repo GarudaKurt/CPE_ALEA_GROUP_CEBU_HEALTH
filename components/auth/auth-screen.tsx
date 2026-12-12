@@ -287,6 +287,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
               {isLogin ? "New to the department?" : "Already have an account?"}{" "}
               <Link href={isLogin ? "/create-account" : "/login"}>{isLogin ? "Create an account" : "Sign in"}</Link>
             </p>
+            {isLogin && <p className="demo-entry"><Link href="/dashboard">Explore the demo workspace <ArrowRightIcon width="14" height="14" /></Link></p>}
             {!isLogin && <p className="access-note"><ShieldCheckIcon width="15" height="15" /> Account access may require department verification.</p>}
           </div>
           <footer className="auth-footer"><span>© 2025 Cebu City Health Department</span><a href="mailto:health@cebucity.gov.ph">Need help?</a></footer>

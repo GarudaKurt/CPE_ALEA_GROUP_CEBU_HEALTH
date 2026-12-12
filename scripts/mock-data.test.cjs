@@ -1,0 +1,424 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const ts = require("typescript");
+
+// Exercise the real TypeScript domain modules without adding a test framework.
+require.extensions[".ts"] = (module, filename) => {
+  const { outputText } = ts.transpileModule(readFileSync(filename, "utf8"), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+      esModuleInterop: true,
+    },
+  });
+  module._compile(outputText, filename);
+};
+const { createMockDatabase } = require("../data/mock/seed.ts");
+const {
+  applyCommand,
+  validateDatabase,
+  stockStatus,
+  summary,
+} = require("../lib/data/operations.ts");
+const { LocalRepository, STORAGE_KEY } = require("../lib/data/repository.ts");
+const { migrateDatabase } = require("../lib/data/migrations.ts");
+const { searchApplicants } = require("../lib/data/applicants.ts");
+const { distributionRows } = require("../lib/data/selectors.ts");
+const {
+  createTable,
+  getCoreRowModel,
+  getFilteredRowModel,
+  getSortedRowModel,
+  getPaginationRowModel,
+} = require("@tanstack/table-core");
+
+test("all page sizes, text search and sorting operate over the complete dataset", () => {
+  const db = createMockDatabase();
+  function table(pageSize, globalFilter = "") {
+    return createTable({
+      data: db.medicines,
+      columns: [
+        { accessorKey: "name" },
+        { accessorKey: "id" },
+        { accessorKey: "stock" },
+      ],
+      state: {
+        pagination: { pageIndex: 0, pageSize },
+        sorting: [{ id: "stock", desc: true }],
+        globalFilter,
+      },
+      onStateChange: () => {},
+      renderFallbackValue: null,
+      getCoreRowModel: getCoreRowModel(),
+      getFilteredRowModel: getFilteredRowModel(),
+      getSortedRowModel: getSortedRowModel(),
+      getPaginationRowModel: getPaginationRowModel(),
+    });
+  }
+  for (const size of [10, 20, 30, 50, db.medicines.length]) {
+    const grid = table(size);
+    assert.equal(grid.getRowModel().rows.length, size);
+    assert.equal(grid.getPageCount(), Math.ceil(112 / size));
+    assert.equal(
+      grid.getRowModel().rows[0].original.stock,
+      Math.max(...db.medicines.map((m) => m.stock)),
+    );
+  }
+  const found = table(10, "paracetamol");
+  assert.equal(found.getFilteredRowModel().rows.length, 4);
+  assert.ok(
+    found
+      .getRowModel()
+      .rows.every((row) =>
+        row.original.name.toLowerCase().includes("paracetamol"),
+      ),
+  );
+  assert.equal(table(10, "no such medicine").getRowModel().rows.length, 0);
+});
+
+test("seed counts, IDs, fictional emails, foreign keys, chronological dates and stock ledger", () => {
+  const db = validateDatabase(createMockDatabase());
+  assert.equal(db.medicines.length, 112);
+  assert.equal(db.distributions.length, 180);
+  assert.equal(db.users.length, 64);
+  assert.equal(db.activities.length, 292);
+  assert.equal(db.barangays.length, 24);
+  assert.equal(db.medicineTypes.length, 7);
+  assert.equal(db.applicants.length, 120);
+  assert.deepEqual(createMockDatabase(), db);
+  for (const person of [...db.users, ...db.applicants])
+    assert.match(person.email, /@example\.com$/);
+  for (const record of db.distributions) {
+    const medicine = db.medicines.find((m) => m.id === record.medicineId);
+    const person = db.applicants.find((p) => p.id === record.applicantId);
+    assert.ok(record.distributedAt >= medicine.addedAt);
+    assert.ok(record.distributedAt >= person.registeredAt);
+    assert.ok(Date.parse(record.distributedAt) <= Date.now());
+    if (record.consumedAt)
+      assert.ok(
+        record.consumedAt >= record.distributedAt &&
+          Date.parse(record.consumedAt) <= Date.now(),
+      );
+  }
+  for (const medicine of db.medicines) {
+    let balance = 0;
+    for (const activity of db.activities.filter(
+      (a) => a.medicineId === medicine.id,
+    )) {
+      balance += activity.delta;
+      assert.equal(balance, activity.balance);
+      assert.ok(balance >= 0);
+    }
+    assert.equal(balance, medicine.stock);
+  }
+  assert.deepEqual(
+    new Set(db.medicines.map((m) => stockStatus(m.stock, m.lowStockThreshold))),
+    new Set(["Available", "Low Stock", "Out of Stock"]),
+  );
+});
+
+test("distribution create, correction across medicines, consumption, delete and atomic rejection", () => {
+  const seed = createMockDatabase();
+  const medicine = seed.medicines.find((m) => m.stock > 100);
+  const other = seed.medicines.find(
+    (m) => m.id !== medicine.id && m.stock > 100,
+  );
+  const input = {
+    medicineId: medicine.id,
+    applicantId: seed.applicants[0].id,
+    supplyNeeded: 10,
+    quantity: 10,
+    distributedAt: new Date().toISOString(),
+    consumedAt: null,
+    notes: "Test record",
+  };
+  const added = applyCommand(seed, { kind: "save-distribution", input });
+  const row = added.distributions.at(-1);
+  assert.equal(
+    added.medicines.find((m) => m.id === medicine.id).stock,
+    medicine.stock - 10,
+  );
+  assert.equal(summary(added).distributed, summary(seed).distributed + 10);
+  const corrected = applyCommand(added, {
+    kind: "save-distribution",
+    id: row.id,
+    input: {
+      ...input,
+      medicineId: other.id,
+      quantity: 5,
+      consumedAt: new Date().toISOString(),
+    },
+  });
+  assert.equal(
+    corrected.medicines.find((m) => m.id === medicine.id).stock,
+    medicine.stock,
+  );
+  assert.equal(
+    corrected.medicines.find((m) => m.id === other.id).stock,
+    other.stock - 5,
+  );
+  validateDatabase(corrected);
+  const removed = applyCommand(corrected, {
+    kind: "delete-distribution",
+    id: row.id,
+  });
+  assert.equal(summary(removed).stock, summary(seed).stock);
+  assert.equal(summary(removed).distributed, summary(seed).distributed);
+  const snapshot = structuredClone(added);
+  assert.throws(
+    () =>
+      applyCommand(added, {
+        kind: "save-distribution",
+        id: row.id,
+        input: { ...input, quantity: 100000, supplyNeeded: 100000 },
+      }),
+    /stock/,
+  );
+  assert.deepEqual(snapshot, added);
+  assert.throws(() =>
+    applyCommand(seed, {
+      kind: "save-distribution",
+      input: { ...input, applicantId: "missing" },
+    }),
+  );
+  assert.throws(() =>
+    applyCommand(seed, {
+      kind: "save-distribution",
+      input: { ...input, consumedAt: "2020-01-01T00:00:00.000Z" },
+    }),
+  );
+});
+
+test("stock transitions, audit balance, metadata, duplicate user protection and deletion", () => {
+  const db = createMockDatabase();
+  const medicine = db.medicines[1];
+  const empty = applyCommand(db, {
+    kind: "stock",
+    id: medicine.id,
+    delta: -medicine.stock,
+    note: "Count adjustment",
+  });
+  assert.equal(empty.medicines[1].stock, 0);
+  assert.ok(empty.medicines[1].outOfStockAt);
+  const replenished = applyCommand(empty, {
+    kind: "stock",
+    id: medicine.id,
+    delta: 20,
+    note: "Received supply",
+  });
+  assert.equal(stockStatus(replenished.medicines[1].stock, 50), "Low Stock");
+  assert.equal(replenished.medicines[1].outOfStockAt, null);
+  validateDatabase(replenished);
+  assert.throws(() =>
+    applyCommand(empty, {
+      kind: "stock",
+      id: medicine.id,
+      delta: -1,
+      note: "Adjustment",
+    }),
+  );
+  assert.throws(
+    () => applyCommand(db, { kind: "delete-medicine", id: medicine.id }),
+    /distribution/,
+  );
+  assert.throws(
+    () => applyCommand(db, { kind: "save-user", input: db.users[0] }),
+    /email/,
+  );
+  const user = {
+    fullName: "Test Filipino",
+    email: "test@example.com",
+    role: "Cebu City Worker",
+    status: "Inactive",
+  };
+  const added = applyCommand(db, { kind: "save-user", input: user });
+  const removed = applyCommand(added, {
+    kind: "delete-user",
+    id: added.users.at(-1).id,
+  });
+  assert.equal(removed.users.length, db.users.length);
+});
+
+test("applicant profiles, normalized search, duplicate detection, stable IDs and distribution history", () => {
+  const seed = createMockDatabase();
+  assert.ok(seed.applicants.length >= 100);
+  for (const person of seed.applicants) {
+    assert.match(person.contactNumber, /^09\d{9}$/);
+    assert.ok(person.birthdate <= "2026-12-12");
+    assert.ok(person.address.includes("Cebu City"));
+    assert.ok(seed.barangays.some((b) => b.id === person.barangayId));
+  }
+  assert.equal(new Set(seed.applicants.map((p) => p.contactNumber)).size, 120);
+  assert.ok(
+    searchApplicants(seed.applicants, "MARIA DELA CRUZ").some(
+      (p) => p.id === "PER-0001",
+    ),
+  );
+  assert.equal(searchApplicants(seed.applicants, "PER-0001")[0].id, "PER-0001");
+  assert.equal(
+    searchApplicants(seed.applicants, "+639000000001")[0].id,
+    "PER-0001",
+  );
+  assert.equal(searchApplicants(seed.applicants, "unknown person").length, 0);
+  assert.equal(searchApplicants(seed.applicants, "").length, 0);
+  const input = {
+    fullName: "Lucia Demo Mercado",
+    contactNumber: "09009990001",
+    birthdate: "1990-02-18",
+    gender: "Female",
+    barangayId: seed.barangays[0].id,
+    address: "Demo residence, Apas, Cebu City",
+  };
+  const added = applyCommand(
+    seed,
+    { kind: "save-applicant", input },
+    "2026-12-01T01:00:00.000Z",
+  );
+  const person = added.applicants.at(-1);
+  assert.match(person.id, /^PER-/);
+  assert.equal(added.users.length, seed.users.length);
+  assert.equal(added.distributions.length, seed.distributions.length);
+  assert.throws(
+    () =>
+      applyCommand(added, {
+        kind: "save-applicant",
+        input: {
+          ...input,
+          fullName: "Other Demo Name",
+          contactNumber: "+63 900 999 0001",
+        },
+      }),
+    /already/,
+  );
+  assert.throws(
+    () =>
+      applyCommand(added, {
+        kind: "save-applicant",
+        input: {
+          ...input,
+          fullName: "  LÚCIA   DEMO MERCADO ",
+          contactNumber: "09009990002",
+        },
+      }),
+    /already/,
+  );
+  assert.throws(() =>
+    applyCommand(added, {
+      kind: "save-applicant",
+      input: { ...input, birthdate: "3000-01-01" },
+    }),
+  );
+  assert.throws(() =>
+    applyCommand(added, {
+      kind: "save-applicant",
+      input: { ...input, contactNumber: "123" },
+    }),
+  );
+  const medicine = added.medicines.find((m) => m.stock > 100);
+  const distributed = applyCommand(added, {
+    kind: "save-distribution",
+    input: {
+      applicantId: person.id,
+      medicineId: medicine.id,
+      quantity: 3,
+      supplyNeeded: 5,
+      distributedAt: "2026-12-02T01:00:00.000Z",
+      consumedAt: null,
+      notes: "Demo applicant workflow",
+    },
+  });
+  const edited = applyCommand(distributed, {
+    kind: "save-applicant",
+    id: person.id,
+    input: { ...input, fullName: "Lucia Demo Santos" },
+  });
+  const history = distributionRows(edited).filter(
+    (row) => row.applicantId === person.id,
+  );
+  assert.equal(history.length, 1);
+  assert.equal(history[0].fullName, "Lucia Demo Santos");
+  assert.equal(history[0].medicineId, medicine.id);
+  assert.equal(history[0].quantity, 3);
+  assert.equal(edited.applicants.length, added.applicants.length);
+  validateDatabase(edited);
+});
+
+test("legacy recipient data migrates once while preserving identities, saved edits, and transactions", async () => {
+  const seed = createMockDatabase();
+  const legacy = {
+    ...seed,
+    version: 1,
+    revision: 17,
+    recipients: seed.applicants.map((p) => ({
+      id: p.id,
+      fullName: p.fullName,
+      email: p.email,
+      barangayId: p.barangayId,
+      registeredAt: p.registeredAt,
+    })),
+    distributions: seed.distributions.map((d) => ({
+      id: d.id,
+      medicineId: d.medicineId,
+      recipientId: d.applicantId,
+      supplyNeeded: d.supplyNeeded,
+      quantity: d.quantity,
+      distributedAt: d.distributedAt,
+      consumedAt: d.consumedAt,
+      notes: d.notes,
+    })),
+  };
+  delete legacy.applicants;
+  const migrated = migrateDatabase(legacy);
+  assert.equal(migrated.version, 2);
+  assert.equal(migrated.revision, 18);
+  assert.deepEqual(
+    migrated.applicants.map((p) => p.id),
+    seed.applicants.map((p) => p.id),
+  );
+  assert.deepEqual(migrated.medicines, seed.medicines);
+  assert.deepEqual(migrated.users, seed.users);
+  assert.deepEqual(migrated.activities, seed.activities);
+  assert.deepEqual(migrated.distributions, seed.distributions);
+  assert.deepEqual(migrateDatabase(migrated), migrated);
+  const memory = new Map([[STORAGE_KEY, JSON.stringify(legacy)]]);
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key) => memory.get(key) ?? null,
+      setItem: (key, value) => memory.set(key, value),
+    },
+  });
+  const repository = new LocalRepository();
+  assert.deepEqual(await repository.load(), migrated);
+  assert.equal(JSON.parse(memory.get(STORAGE_KEY)).version, 2);
+  assert.deepEqual(await repository.load(), migrated);
+});
+
+test("repository survives reload, rejects stale saves, detects corruption, and resets", async () => {
+  const memory = new Map();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key) => memory.get(key) ?? null,
+      setItem: (key, value) => memory.set(key, value),
+    },
+  });
+  const repo = new LocalRepository();
+  const initial = await repo.load();
+  const next = applyCommand(initial, {
+    kind: "stock",
+    id: initial.medicines[1].id,
+    delta: 10,
+    note: "Delivery received",
+  });
+  await repo.save(next, 0);
+  assert.deepEqual(await new LocalRepository().load(), next);
+  await assert.rejects(() => repo.save(next, 0), /another tab/);
+  memory.set(STORAGE_KEY, '{"invalid":true}');
+  await assert.rejects(() => repo.load());
+  const restored = await repo.reset();
+  assert.equal(restored.revision, 0);
+  assert.deepEqual(await repo.load(), createMockDatabase());
+});
