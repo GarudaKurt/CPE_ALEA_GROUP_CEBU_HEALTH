@@ -1359,8 +1359,7 @@ select {
 .text-link:focus-visible,
 .auth-submit:focus-visible,
 .auth-switch a:focus-visible,
-.brand:focus-visible,
-.auth-footer a:focus-visible {
+.brand:focus-visible {
   outline: 3px solid #a7c3b0;
   outline-offset: 3px;
   border-radius: 4px;
@@ -1409,8 +1408,7 @@ select {
   cursor: pointer;
 }
 .text-link:hover,
-.auth-switch a:hover,
-.auth-footer a:hover {
+.auth-switch a:hover {
   color: #304e3d;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1487,18 +1485,6 @@ select {
   color: #859087;
   text-align: center;
   font-size: 11px;
-}
-.auth-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: #8a958d;
-  font-size: 10px;
-}
-.auth-footer a {
-  color: #627b6c;
-  text-decoration: none;
 }
 
 .showcase {
@@ -1909,10 +1895,6 @@ select {
   }
   .auth-form {
     gap: 18px;
-  }
-  .auth-footer {
-    margin-top: auto;
-    font-size: 9px;
   }
   .showcase {
     display: none;
