@@ -50,6 +50,7 @@ export interface FormField {
   disabled?: boolean;
   min?: string;
   max?: string;
+  autoComplete?: string;
 }
 type Values = Record<string, unknown>;
 export function FormSheet({
@@ -67,6 +68,7 @@ export function FormSheet({
   submitLabel = "Save changes",
   successMessage = "Changes saved",
   linkedValues = {},
+  fieldsClassName = "",
 }: {
   title: string;
   description?: string;
@@ -82,6 +84,7 @@ export function FormSheet({
   submitLabel?: string;
   successMessage?: string;
   linkedValues?: Values;
+  fieldsClassName?: string;
 }) {
   const [discard, setDiscard] = useState(false);
   const resolver = zodResolver(schema as z.ZodType<Values, Values>);
@@ -151,7 +154,10 @@ export function FormSheet({
             })}
             noValidate
           >
-            <fieldset disabled={isSubmitting} className="sheet-fields">
+            <fieldset
+              disabled={isSubmitting}
+              className={`sheet-fields ${fieldsClassName}`}
+            >
               {sectionHeading && (
                 <legend className="form-section-heading">
                   {sectionHeading}
@@ -159,7 +165,11 @@ export function FormSheet({
               )}
               {beforeFields}
               {fields.map((field) => (
-                <div className="dashboard-field" key={field.name}>
+                <div
+                  className="dashboard-field"
+                  key={field.name}
+                  data-field={field.name}
+                >
                   <Label htmlFor={`form-${field.name}`}>
                     {field.label}
                     {field.required && <span aria-hidden="true"> *</span>}
@@ -282,6 +292,7 @@ export function FormSheet({
                   ) : (
                     <Input
                       id={`form-${field.name}`}
+                      autoComplete={field.autoComplete}
                       required={field.required}
                       type={field.type ?? "text"}
                       {...register(field.name, {

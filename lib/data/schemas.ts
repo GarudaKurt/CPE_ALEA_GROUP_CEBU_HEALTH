@@ -31,7 +31,25 @@ export const userSchema = z.object({
   status: z.enum(["Active", "Inactive"]),
 });
 export const applicantSchema = z.object({
-  fullName,
+  firstName: z
+    .string()
+    .trim()
+    .min(1, "Enter a first name.")
+    .max(80, "Use no more than 80 characters.")
+    .transform((value) => value.replace(/\s+/g, " ")),
+  middleName: z
+    .string()
+    .trim()
+    .max(80, "Use no more than 80 characters.")
+    .transform((value) => value.replace(/\s+/g, " "))
+    .optional()
+    .default(""),
+  lastName: z
+    .string()
+    .trim()
+    .min(1, "Enter a last name.")
+    .max(80, "Use no more than 80 characters.")
+    .transform((value) => value.replace(/\s+/g, " ")),
   contactNumber: z
     .string()
     .trim()
@@ -120,7 +138,7 @@ export const preferencesSchema = z.object({
 });
 
 export const databaseSchema = z.object({
-  version: z.literal(2),
+  version: z.literal(3),
   revision: z.number().int().nonnegative(),
   medicines: z.array(
     medicineSchema.extend({
@@ -134,11 +152,24 @@ export const databaseSchema = z.object({
     userSchema.extend({ id: z.string(), registeredAt: z.iso.datetime() }),
   ),
   applicants: z.array(
-    applicantSchema.extend({
-      id: z.string(),
-      email: email.optional(),
-      registeredAt: z.iso.datetime(),
-    }),
+    applicantSchema
+      .extend({
+        // Preserve single-word legacy names until the user supplies a required last name.
+        firstName: z.string().trim().min(1).max(200),
+        lastName: z.string().trim().max(200),
+        nameNeedsReview: z.boolean().optional(),
+        id: z.string(),
+        email: email.optional(),
+        registeredAt: z.iso.datetime(),
+      })
+      .superRefine((person, ctx) => {
+        if (!person.lastName && !person.nameNeedsReview)
+          ctx.addIssue({
+            code: "custom",
+            path: ["lastName"],
+            message: "A last name is required.",
+          });
+      }),
   ),
   distributions: z.array(distributionSchema.safeExtend({ id: z.string() })),
   activities: z.array(

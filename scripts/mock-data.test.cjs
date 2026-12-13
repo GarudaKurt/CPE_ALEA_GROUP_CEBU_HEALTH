@@ -26,6 +26,8 @@ const { LocalRepository, STORAGE_KEY } = require("../lib/data/repository.ts");
 const { migrateDatabase } = require("../lib/data/migrations.ts");
 const { searchApplicants } = require("../lib/data/applicants.ts");
 const { distributionRows } = require("../lib/data/selectors.ts");
+const { applicantFullName } = require("../lib/applicant-name.ts");
+const { applicantSchema } = require("../lib/data/schemas.ts");
 const {
   createTable,
   getCoreRowModel,
@@ -264,7 +266,9 @@ test("applicant profiles, normalized search, duplicate detection, stable IDs and
   assert.equal(searchApplicants(seed.applicants, "unknown person").length, 0);
   assert.equal(searchApplicants(seed.applicants, "").length, 0);
   const input = {
-    fullName: "Lucia Demo Mercado",
+    firstName: "Lucia",
+    middleName: "Demo",
+    lastName: "Mercado",
     contactNumber: "09009990001",
     birthdate: "1990-02-18",
     gender: "Female",
@@ -286,7 +290,8 @@ test("applicant profiles, normalized search, duplicate detection, stable IDs and
         kind: "save-applicant",
         input: {
           ...input,
-          fullName: "Other Demo Name",
+          firstName: "Other",
+          lastName: "Name",
           contactNumber: "+63 900 999 0001",
         },
       }),
@@ -298,7 +303,9 @@ test("applicant profiles, normalized search, duplicate detection, stable IDs and
         kind: "save-applicant",
         input: {
           ...input,
-          fullName: "  LÚCIA   DEMO MERCADO ",
+          firstName: "  LÚCIA ",
+          middleName: "  DEMO ",
+          lastName: " MERCADO ",
           contactNumber: "09009990002",
         },
       }),
@@ -332,7 +339,7 @@ test("applicant profiles, normalized search, duplicate detection, stable IDs and
   const edited = applyCommand(distributed, {
     kind: "save-applicant",
     id: person.id,
-    input: { ...input, fullName: "Lucia Demo Santos" },
+    input: { ...input, lastName: "Santos" },
   });
   const history = distributionRows(edited).filter(
     (row) => row.applicantId === person.id,
@@ -353,7 +360,7 @@ test("legacy recipient data migrates once while preserving identities, saved edi
     revision: 17,
     recipients: seed.applicants.map((p) => ({
       id: p.id,
-      fullName: p.fullName,
+      fullName: applicantFullName(p),
       email: p.email,
       barangayId: p.barangayId,
       registeredAt: p.registeredAt,
@@ -371,7 +378,7 @@ test("legacy recipient data migrates once while preserving identities, saved edi
   };
   delete legacy.applicants;
   const migrated = migrateDatabase(legacy);
-  assert.equal(migrated.version, 2);
+  assert.equal(migrated.version, 3);
   assert.equal(migrated.revision, 18);
   assert.deepEqual(
     migrated.applicants.map((p) => p.id),
@@ -392,7 +399,143 @@ test("legacy recipient data migrates once while preserving identities, saved edi
   });
   const repository = new LocalRepository();
   assert.deepEqual(await repository.load(), migrated);
-  assert.equal(JSON.parse(memory.get(STORAGE_KEY)).version, 2);
+  assert.equal(JSON.parse(memory.get(STORAGE_KEY)).version, 3);
+  assert.deepEqual(await repository.load(), migrated);
+});
+
+test("split names require first and last, allow an omitted middle, and compose every applicant display", () => {
+  const seed = createMockDatabase();
+  const profile = { ...seed.applicants[0], contactNumber: "09009999001" };
+  for (const names of [
+    { firstName: "", lastName: "Reyes" },
+    { firstName: "Ana", lastName: "   " },
+    { firstName: "   ", lastName: "Reyes", middleName: "Santos" },
+  ])
+    assert.equal(
+      applicantSchema.safeParse({ ...profile, ...names }).success,
+      false,
+    );
+  const withoutMiddle = applicantSchema.parse({
+    ...profile,
+    firstName: "  Ana   Maria ",
+    middleName: undefined,
+    lastName: " Dela Cruz ",
+  });
+  assert.equal(withoutMiddle.middleName, "");
+  assert.equal(applicantFullName(withoutMiddle), "Ana Maria Dela Cruz");
+  const added = applyCommand(seed, {
+    kind: "save-applicant",
+    input: withoutMiddle,
+  });
+  const person = added.applicants.at(-1);
+  assert.equal("fullName" in person, false);
+  assert.equal(
+    searchApplicants(added.applicants, "Ana Maria Dela Cruz").at(-1).id,
+    person.id,
+  );
+  const edited = applyCommand(added, {
+    kind: "save-applicant",
+    id: person.id,
+    input: { ...withoutMiddle, middleName: "  Santos  " },
+  });
+  assert.equal(
+    applicantFullName(edited.applicants.at(-1)),
+    "Ana Maria Santos Dela Cruz",
+  );
+  assert.equal(
+    searchApplicants(edited.applicants, "Santos Dela Cruz").at(-1).id,
+    person.id,
+  );
+  assert.equal(
+    searchApplicants(edited.applicants, "Ana Maria Dela Cruz").at(-1).id,
+    person.id,
+  );
+  const linked = {
+    ...edited,
+    distributions: [
+      ...edited.distributions,
+      {
+        ...edited.distributions[0],
+        id: "DST-name-display",
+        applicantId: person.id,
+      },
+    ],
+  };
+  assert.equal(
+    distributionRows(linked).at(-1).fullName,
+    "Ana Maria Santos Dela Cruz",
+  );
+  const removedMiddle = applyCommand(edited, {
+    kind: "save-applicant",
+    id: person.id,
+    input: { ...withoutMiddle, middleName: "   " },
+  });
+  assert.equal(
+    applicantFullName(removedMiddle.applicants.at(-1)),
+    "Ana Maria Dela Cruz",
+  );
+  validateDatabase(removedMiddle);
+});
+
+test("version 2 names migrate without dropping compound names, single names, IDs or history", async () => {
+  const seed = createMockDatabase();
+  const legacy = {
+    ...seed,
+    version: 2,
+    revision: 7,
+    applicants: seed.applicants.map((person, index) => {
+      const { firstName, middleName, lastName, ...metadata } = person;
+      return {
+        ...metadata,
+        fullName:
+          index === 0
+            ? "  Juan Miguel Dela Cruz "
+            : index === 1
+              ? "Li"
+              : applicantFullName({ firstName, middleName, lastName }),
+      };
+    }),
+  };
+  const migrated = migrateDatabase(legacy);
+  assert.equal(migrated.version, 3);
+  assert.equal(migrated.revision, 8);
+  assert.equal(
+    applicantFullName(migrated.applicants[0]),
+    "Juan Miguel Dela Cruz",
+  );
+  assert.equal(migrated.applicants[0].lastName, "Miguel Dela Cruz");
+  assert.equal(migrated.applicants[0].middleName, "");
+  assert.equal(migrated.applicants[0].nameNeedsReview, true);
+  assert.equal(applicantFullName(migrated.applicants[1]), "Li");
+  assert.equal(migrated.applicants[1].nameNeedsReview, true);
+  assert.deepEqual(migrated.distributions, seed.distributions);
+  assert.deepEqual(migrated.users, seed.users);
+  assert.deepEqual(migrated.medicines, seed.medicines);
+  assert.equal(distributionRows(migrated)[0].fullName, "Juan Miguel Dela Cruz");
+  assert.deepEqual(migrateDatabase(migrated), migrated);
+  const corrected = applyCommand(migrated, {
+    kind: "save-applicant",
+    id: migrated.applicants[1].id,
+    input: {
+      ...migrated.applicants[1],
+      firstName: "Li",
+      middleName: "",
+      lastName: "Reyes",
+    },
+  });
+  assert.equal(corrected.applicants[1].nameNeedsReview, false);
+  assert.equal(corrected.applicants[1].id, seed.applicants[1].id);
+  const memory = new Map([[STORAGE_KEY, JSON.stringify(legacy)]]);
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key) => memory.get(key) ?? null,
+      setItem: (key, value) => memory.set(key, value),
+    },
+  });
+  const repository = new LocalRepository();
+  assert.deepEqual(await repository.load(), migrated);
+  assert.equal(JSON.parse(memory.get(STORAGE_KEY)).version, 3);
   assert.deepEqual(await repository.load(), migrated);
 });
 

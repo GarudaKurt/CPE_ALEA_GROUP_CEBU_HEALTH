@@ -11,6 +11,7 @@ import { ApplicantHistory, ApplicantInformation } from "./applicant-details";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { applicantFullName } from "@/lib/applicant-name";
 
 export function DistributionWorkflow({
   record,
@@ -184,7 +185,7 @@ export function DistributionWorkflow({
                         }}
                       >
                         <span>
-                          <strong>{person.fullName}</strong>
+                          <strong>{applicantFullName(person)}</strong>
                           <small>
                             {person.id} · {person.contactNumber}
                           </small>

@@ -2182,3 +2182,26 @@ select {
     min-width: 100%;
   }
 }
+
+.applicant-personal-fields {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.applicant-personal-fields > .dashboard-field,
+.applicant-personal-fields > .legacy-name-note,
+.applicant-personal-fields > legend {
+  width: 100%;
+}
+.applicant-personal-fields > legend {
+  float: none;
+}
+.legacy-name-note {
+  border: 1px solid #e6ddbd;
+  border-radius: 8px;
+  background: #faf7ed;
+  padding: 12px;
+  color: #806d3a;
+  font-size: 12px;
+  line-height: 1.7;
+}

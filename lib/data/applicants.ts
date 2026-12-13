@@ -1,4 +1,5 @@
 import type { Applicant } from "../../types/domain";
+import { applicantFullName } from "../applicant-name";
 
 export function normalizeApplicantSearch(value: string) {
   return value
@@ -13,7 +14,10 @@ export function searchApplicants(applicants: Applicant[], query: string) {
   const phone = key.replace(/^63(?=9)/, "0");
   return applicants.filter(
     (person) =>
-      normalizeApplicantSearch(person.fullName).includes(key) ||
+      normalizeApplicantSearch(applicantFullName(person)).includes(key) ||
+      normalizeApplicantSearch(
+        `${person.firstName} ${person.lastName}`,
+      ).includes(key) ||
       normalizeApplicantSearch(person.id).includes(key) ||
       person.contactNumber.includes(phone),
   );

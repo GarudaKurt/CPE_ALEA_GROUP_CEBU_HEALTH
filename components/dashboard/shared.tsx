@@ -17,6 +17,7 @@ import {
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
+  type FilterFn,
   type SortingState,
 } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
@@ -187,6 +188,7 @@ export function DataTable<T>({
   defaultSize,
   caption = "Records",
   toolbarAction,
+  globalFilterFn,
 }: {
   data: T[];
   columns: ColumnDef<T>[];
@@ -196,6 +198,7 @@ export function DataTable<T>({
   defaultSize?: string;
   caption?: string;
   toolbarAction?: (rows: T[]) => ReactNode;
+  globalFilterFn?: FilterFn<T>;
 }) {
   const { db } = useData();
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
@@ -222,6 +225,7 @@ export function DataTable<T>({
     },
     onSortingChange: setSorting,
     onGlobalFilterChange: setGlobalFilter,
+    globalFilterFn: globalFilterFn ?? "auto",
     onPaginationChange: setPagination,
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),

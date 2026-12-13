@@ -36,7 +36,11 @@ export const GENDERS = [
 export type Gender = (typeof GENDERS)[number];
 export interface Applicant {
   id: string;
-  fullName: string;
+  firstName: string;
+  middleName?: string;
+  lastName: string;
+  /** Older free-text names may need their split reviewed on the next edit. */
+  nameNeedsReview?: boolean;
   email?: string;
   contactNumber: string;
   birthdate: string;
@@ -84,7 +88,7 @@ export interface Preferences {
   compactRows: boolean;
 }
 export interface MockDatabase {
-  version: 2;
+  version: 3;
   revision: number;
   medicines: Medicine[];
   distributions: Distribution[];
@@ -101,7 +105,9 @@ export type MedicineInput = Pick<
 > & { stock: number };
 export type ApplicantInput = Pick<
   Applicant,
-  | "fullName"
+  | "firstName"
+  | "middleName"
+  | "lastName"
   | "contactNumber"
   | "birthdate"
   | "gender"

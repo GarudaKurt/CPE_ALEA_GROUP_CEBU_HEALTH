@@ -14,6 +14,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import type { DistributionRow } from "@/lib/data/selectors";
 import { DataTable } from "./shared";
 import { Button } from "@/components/ui/button";
+import { applicantFullName } from "@/lib/applicant-name";
 
 export function ApplicantInformation({ applicant }: { applicant: Applicant }) {
   const { db } = useData();
@@ -25,7 +26,7 @@ export function ApplicantInformation({ applicant }: { applicant: Applicant }) {
       </div>
       <div>
         <dt>Full name</dt>
-        <dd>{applicant.fullName}</dd>
+        <dd>{applicantFullName(applicant)}</dd>
       </div>
       <div>
         <dt>Contact number</dt>
@@ -122,7 +123,8 @@ export function ApplicantDetails({
         <SheetHeader>
           <SheetTitle>Applicant details</SheetTitle>
           <SheetDescription>
-            Personal information and medicine history for {applicant.fullName}.
+            Personal information and medicine history for{" "}
+            {applicantFullName(applicant)}.
           </SheetDescription>
         </SheetHeader>
         <div className="applicant-detail-content">

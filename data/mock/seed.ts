@@ -66,7 +66,9 @@ export function createMockDatabase(): MockDatabase {
   }));
   const applicants = Array.from({ length: 120 }, (_, i) => ({
     id: `PER-${pad(i + 1)}`,
-    fullName: name(i),
+    firstName: firstNames[i % firstNames.length],
+    middleName: "",
+    lastName: lastNames[Math.floor(i / firstNames.length) % lastNames.length],
     ...mockApplicantProfile(i, barangays[i % barangays.length].name),
     email: `recipient.${i + 1}@example.com`,
     barangayId: barangays[i % barangays.length].id,
@@ -134,7 +136,7 @@ export function createMockDatabase(): MockDatabase {
     if (medicine.stock === 0) medicine.outOfStockAt = medicine.updatedAt;
   }
   return {
-    version: 2,
+    version: 3,
     revision: 0,
     medicines,
     distributions,

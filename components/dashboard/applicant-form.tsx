@@ -18,13 +18,29 @@ export function ApplicantForm({
   const { db, saveApplicant } = useData();
   if (!db) return null;
   const fields: FormField[] = [
-    { name: "fullName", label: "Full name", required: true },
+    {
+      name: "firstName",
+      label: "First Name",
+      required: true,
+      autoComplete: "given-name",
+    },
+    {
+      name: "middleName",
+      label: "Middle Name (Optional)",
+      autoComplete: "additional-name",
+    },
+    {
+      name: "lastName",
+      label: "Last Name",
+      required: true,
+      autoComplete: "family-name",
+    },
     {
       name: "contactNumber",
       label: "Contact number",
       type: "tel",
       required: true,
-      hint: "Use 09 followed by 9 digits, or the +639 format. Use fictional details in this demo.",
+      hint: "Use 09 followed by 9 digits, or the +639 format.",
     },
     {
       name: "birthdate",
@@ -59,17 +75,29 @@ export function ApplicantForm({
     <FormSheet
       title={applicant ? "Edit applicant" : "Register New Applicant"}
       sectionHeading="Personal Information"
+      fieldsClassName="applicant-personal-fields"
+      beforeFields={
+        applicant?.nameNeedsReview ? (
+          <p className="legacy-name-note" role="note">
+            This applicant was registered with a single full-name field. Every
+            name word has been kept; please review the first, middle, and last
+            names before saving.
+          </p>
+        ) : undefined
+      }
       description={
         applicant
           ? `${applicant.id} · Update the applicant profile. Previous transactions remain linked to this Person ID.`
-          : "Enter fictional applicant details. A unique Person ID will be generated after registration."
+          : "Fields marked * are required."
       }
       fields={fields}
       defaults={
         applicant
           ? { ...applicant }
           : {
-              fullName: "",
+              firstName: "",
+              middleName: "",
+              lastName: "",
               contactNumber: "",
               birthdate: "",
               gender: "",

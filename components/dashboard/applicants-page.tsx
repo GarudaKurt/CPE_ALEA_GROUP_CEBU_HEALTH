@@ -12,6 +12,8 @@ import { DataTable, FilterSelect, PageHeading } from "./shared";
 import { RecordActions } from "./record-actions";
 import { ApplicantForm } from "./applicant-form";
 import { ApplicantDetails } from "./applicant-details";
+import { applicantMiddleInitial } from "@/lib/applicant-name";
+import { searchApplicants } from "@/lib/data/applicants";
 
 type ApplicantRow = Applicant & { barangay: string };
 export function ApplicantsPage() {
@@ -28,8 +30,20 @@ export function ApplicantsPage() {
     () => [
       { accessorKey: "id", header: "Person ID" },
       {
-        accessorKey: "fullName",
-        header: "Full name",
+        accessorKey: "firstName",
+        header: "First Name",
+        cell: ({ getValue }) => (
+          <strong className="table-primary">{getValue<string>()}</strong>
+        ),
+      },
+      {
+        accessorKey: "middleName",
+        header: "M.I.",
+        cell: ({ getValue }) => applicantMiddleInitial(getValue<string>()),
+      },
+      {
+        accessorKey: "lastName",
+        header: "Last Name",
         cell: ({ getValue }) => (
           <strong className="table-primary">{getValue<string>()}</strong>
         ),
@@ -137,6 +151,13 @@ export function ApplicantsPage() {
         defaultSize="10"
         caption="Registered medicine applicants"
         searchPlaceholder="Search name, Person ID, or contact number…"
+        globalFilterFn={(row, columnId, query: string) =>
+          (columnId === "firstName" &&
+            searchApplicants([row.original], query).length > 0) ||
+          String(row.getValue(columnId) ?? "")
+            .toLowerCase()
+            .includes(query.trim().toLowerCase())
+        }
         initialSorting={[{ id: "registeredAt", desc: true }]}
         filters={
           <>

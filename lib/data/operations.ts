@@ -9,6 +9,7 @@ import {
   userSchema,
 } from "./schemas";
 import { normalizeApplicantSearch } from "./applicants";
+import { applicantFullName } from "../applicant-name";
 
 export function stockStatus(stock: number, threshold: number): StockStatus {
   return stock === 0
@@ -135,8 +136,8 @@ export function applyCommand(
         (p) =>
           p.id !== command.id &&
           (p.contactNumber === input.contactNumber ||
-            (normalizeApplicantSearch(p.fullName) ===
-              normalizeApplicantSearch(input.fullName) &&
+            (normalizeApplicantSearch(applicantFullName(p)) ===
+              normalizeApplicantSearch(applicantFullName(input)) &&
               p.birthdate === input.birthdate)),
       );
       if (duplicate)
@@ -145,9 +146,14 @@ export function applyCommand(
         );
       if (command.id) {
         const applicant = requireRecord(db.applicants, command.id);
-        Object.assign(applicant, input);
+        Object.assign(applicant, input, { nameNeedsReview: false });
       } else
-        db.applicants.push({ ...input, id: nextId("PER"), registeredAt: now });
+        db.applicants.push({
+          ...input,
+          nameNeedsReview: false,
+          id: nextId("PER"),
+          registeredAt: now,
+        });
       break;
     }
     case "save-distribution": {
@@ -229,7 +235,7 @@ export function validateDatabase(value: unknown): MockDatabase {
   const contacts = new Set<string>();
   const identities = new Set<string>();
   for (const applicant of db.applicants) {
-    const identity = `${normalizeApplicantSearch(applicant.fullName)}|${applicant.birthdate}`;
+    const identity = `${normalizeApplicantSearch(applicantFullName(applicant))}|${applicant.birthdate}`;
     if (contacts.has(applicant.contactNumber) || identities.has(identity))
       throw new Error("Duplicate applicants in saved data.");
     contacts.add(applicant.contactNumber);
