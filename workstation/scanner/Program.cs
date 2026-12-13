@@ -4,6 +4,14 @@ if (args is ["--wia-list"] or ["--wia-scan", _]) {
     Environment.ExitCode = WiaWorker.Run(args);
     return;
 }
+if (args is ["--stop-for-setup"]) {
+    Environment.ExitCode = InstalledBridge.Stop();
+    return;
+}
+if (args is ["--check-setup-port"]) {
+    Environment.ExitCode = InstalledBridge.CheckPort();
+    return;
+}
 
 var builder = WebApplication.CreateSlimBuilder(args);
 var origin = builder.Configuration["DashboardOrigin"] ?? "http://localhost:3000";
@@ -12,7 +20,7 @@ if (!Uri.TryCreate(origin, UriKind.Absolute, out var site) || origin != site.Get
     throw new ArgumentException("DashboardOrigin must be one exact HTTPS origin or a local HTTP development origin.");
 builder.Logging.ClearProviders();
 builder.WebHost.ConfigureKestrel(options => {
-    options.Listen(IPAddress.Loopback, 17654);
+    options.Listen(IPAddress.Loopback, InstalledBridge.Port);
     options.AddServerHeader = false;
     options.Limits.MaxRequestBodySize = 4096;
 });
@@ -45,7 +53,10 @@ app.MapPost("/scans", (ScanRequest input, CancellationToken cancelled) => {
     return driver.Run(input.ScannerId, cancelled);
 });
 Console.WriteLine($"Scanner bridge listening on 127.0.0.1:17654 for {origin}");
-app.Run();
+if (builder.Configuration.GetValue<bool>("ManagedStartup"))
+    InstalledBridge.Run(app);
+else
+    app.Run();
 
 record ScanRequest(string ScannerId);
 record Scanner(string Id, string Name);
