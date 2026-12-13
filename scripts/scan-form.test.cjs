@@ -80,4 +80,7 @@ test("acquire from the selected scanner and surface failed scans", async t => {
   assert.deepEqual(new Uint8Array(await image.arrayBuffer()), Uint8Array.of(255, 216, 255));
   fetch.mock.mockImplementationOnce(async () => new Response(null, {status: 503}));
   await assert.rejects(acquireDocument(selected.id, signal), /scanner could not finish/);
+  fetch.mock.mockImplementationOnce(async () => Response.json(
+    {message: "The feeder is empty. Load the form and retry."}, {status: 409}));
+  await assert.rejects(acquireDocument(selected.id, signal), /feeder is empty/);
 });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { extractedApplicant } from "./applicant-document";
+import { GridNotFound, splitTemplate } from "./template";
 
 const model = "qwen2.5vl:3b";
 const maxSide = 2400;
@@ -71,6 +72,37 @@ async function recognizeApplicant(image: string, signal: AbortSignal, progress: 
     const ctx = canvas.getContext("2d")!;
     ctx.drawImage(source, 0, 0);
     const { readTemplate } = await import("./handwriting");
-    return readTemplate(ctx.getImageData(0, 0, canvas.width, canvas.height), signal, progress, barangays);
+    try {
+      return await readTemplate(ctx.getImageData(0, 0, canvas.width, canvas.height), signal, progress, barangays);
+    } catch (error) {
+      if (!(error instanceof GridNotFound)) throw error;
+      progress("Checking page orientation…");
+      // Search a reduced preview so a full platen scan can be checked in all four orientations.
+      const preview = document.createElement("canvas");
+      const maxScale = Math.min(1, 900 / Math.max(canvas.width, canvas.height));
+      const width = Math.round(canvas.width * maxScale), height = Math.round(canvas.height * maxScale);
+      const context = preview.getContext("2d", { willReadFrequently: true })!;
+      for (const skew of [0, -1, 1, -2, 2, -3, 3]) {
+        for (const turn of [0, 180, 90, 270]) {
+          signal.throwIfAborted();
+          const angle = (turn + skew) * Math.PI / 180;
+          const cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
+          // Exact quarter turns must stay on the pixel grid for small checkbox marks.
+          preview.width = skew === 0 ? (turn % 180 ? height : width) : Math.ceil(width * cos + height * sin);
+          preview.height = skew === 0 ? (turn % 180 ? width : height) : Math.ceil(height * cos + width * sin);
+          context.fillStyle = "white";
+          context.fillRect(0, 0, preview.width, preview.height);
+          context.translate(preview.width / 2, preview.height / 2);
+          context.rotate(angle);
+          context.drawImage(canvas, -width / 2, -height / 2, width, height);
+          const raster = context.getImageData(0, 0, preview.width, preview.height);
+          try { splitTemplate(raster); }
+          catch (miss) { if (miss instanceof GridNotFound) continue; throw miss; }
+          return readTemplate(raster, signal, progress, barangays);
+        }
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      throw error;
+    }
   }
 }

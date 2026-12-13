@@ -62,6 +62,7 @@ export async function readTemplate(image: Raster, signal: AbortSignal, progress:
       let best = { text: "", score: 0 };
       for (const margin of [.18, .08, .3]) {
         signal.throwIfAborted();
+        signal.throwIfAborted();
         // Try an inset bottom edge when the last stroke touches a printed rule.
         const bounds = key === "barangay" && margin !== .18 ?
           { ...box, height: Math.max(1, box.height - Math.max(1, Math.round(box.height * .12))) } : box;

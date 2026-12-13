@@ -2,6 +2,7 @@
 export type Raster = { data: Uint8ClampedArray; width: number; height: number };
 type Box = { x: number; y: number; width: number; height: number };
 type Line = { y: number; left: number; right: number };
+export class GridNotFound extends Error {}
 export function splitTemplate(image: Raster) {
   const { width, height, data } = image;
   const ink = (x: number, y: number) => data[4 * (y * width + x)] < 180;
@@ -67,7 +68,7 @@ export function splitTemplate(image: Raster) {
       month: cell(7, .345, .465), day: cell(7, .607, .728), year: cell(7, .872, .99),
     }, gender: male === female ? "" : male ? "Male" : "Female" };
   }
-  throw new Error("Could not locate the Applicants Form grid. Use an upright scan with all table borders visible.");
+  throw new GridNotFound("Could not locate the Applicants Form grid. Check that the printed side faces the glass and all table borders are visible.");
 }
 
 export function cropLine(image: Raster, box: Box, margin = .18): Raster {
