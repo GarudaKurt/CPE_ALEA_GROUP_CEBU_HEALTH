@@ -69,6 +69,7 @@ export function FormSheet({
   successMessage = "Changes saved",
   linkedValues = {},
   fieldsClassName = "",
+  footerAction,
 }: {
   title: string;
   description?: string;
@@ -85,6 +86,7 @@ export function FormSheet({
   successMessage?: string;
   linkedValues?: Values;
   fieldsClassName?: string;
+  footerAction?: (applyValues: (values: Record<string, string>) => void, disabled: boolean) => ReactNode;
 }) {
   const [discard, setDiscard] = useState(false);
   const resolver = zodResolver(schema as z.ZodType<Values, Values>);
@@ -314,7 +316,11 @@ export function FormSheet({
                 </div>
               ))}
             </fieldset>
-            <div className="sheet-form-footer">
+            <div className={footerAction ? "sheet-form-footer flex-wrap" : "sheet-form-footer"}>
+              {footerAction?.((values) => {
+                for (const [name, value] of Object.entries(values))
+                  setValue(name, value, { shouldDirty: true, shouldValidate: true });
+              }, isSubmitting)}
               <Button
                 type="button"
                 variant="outline"

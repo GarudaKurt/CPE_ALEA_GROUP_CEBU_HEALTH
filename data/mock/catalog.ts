@@ -27,6 +27,7 @@ export const barangayNames = [
   "Punta Princesa",
   "Talamban",
   "Tisa",
+  "Quiot",
 ];
 
 // Demonstration catalog, not a prescribing or clinical reference.

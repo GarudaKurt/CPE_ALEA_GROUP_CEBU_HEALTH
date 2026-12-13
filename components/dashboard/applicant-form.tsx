@@ -5,6 +5,7 @@ import { applicantSchema } from "@/lib/data/schemas";
 import { dateKey } from "@/lib/format";
 import { FormSheet, type FormField } from "./form-sheet";
 import { useData } from "./data-provider";
+import { ScanApplicantForm } from "./scan-applicant-form";
 
 export function ApplicantForm({
   applicant,
@@ -91,6 +92,9 @@ export function ApplicantForm({
           : "Fields marked * are required."
       }
       fields={fields}
+      footerAction={applicant ? undefined : (applyValues, disabled) => (
+        <ScanApplicantForm barangays={db.barangays} onApply={applyValues} disabled={disabled} />
+      )}
       defaults={
         applicant
           ? { ...applicant }

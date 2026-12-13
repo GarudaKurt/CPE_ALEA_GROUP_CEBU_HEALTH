@@ -86,7 +86,7 @@ test("seed counts, IDs, fictional emails, foreign keys, chronological dates and 
   assert.equal(db.distributions.length, 180);
   assert.equal(db.users.length, 64);
   assert.equal(db.activities.length, 292);
-  assert.equal(db.barangays.length, 24);
+  assert.equal(db.barangays.length, 25);
   assert.equal(db.medicineTypes.length, 7);
   assert.equal(db.applicants.length, 120);
   assert.deepEqual(createMockDatabase(), db);
