@@ -8,7 +8,7 @@ export const medicineSchema = z.object({
   name: z
     .string()
     .trim()
-    .min(2, "Enter the medicine name and strength.")
+    .min(2, "Enter the medicine name.")
     .max(150),
   type: z.enum(MEDICINE_TYPES),
   category: z.string().trim().min(2, "Enter a medicine category.").max(80),
@@ -137,17 +137,17 @@ export const preferencesSchema = z.object({
   compactRows: z.boolean(),
 });
 
+const storedMedicine = medicineSchema.extend({
+  id: z.string(),
+  addedAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  outOfStockAt: z.iso.datetime().nullable(),
+});
 export const databaseSchema = z.object({
-  version: z.literal(3),
+  version: z.literal(4),
   revision: z.number().int().nonnegative(),
-  medicines: z.array(
-    medicineSchema.extend({
-      id: z.string(),
-      addedAt: z.iso.datetime(),
-      updatedAt: z.iso.datetime(),
-      outOfStockAt: z.iso.datetime().nullable(),
-    }),
-  ),
+  medicines: z.array(storedMedicine),
+  archivedMedicines: z.array(storedMedicine),
   users: z.array(
     userSchema.extend({ id: z.string(), registeredAt: z.iso.datetime() }),
   ),

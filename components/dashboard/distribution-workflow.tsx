@@ -29,6 +29,8 @@ export function DistributionWorkflow({
   if (!db) return null;
   const selected = db.applicants.find((person) => person.id === selectedId);
   const matches = searchApplicants(db.applicants, query);
+  const previousMedicine = record && db.archivedMedicines.find(m => m.id === record.medicineId);
+  const medicineChoices = previousMedicine ? [...db.medicines, previousMedicine] : db.medicines;
   const fields: FormField[] = selected
     ? [
         {
@@ -36,7 +38,7 @@ export function DistributionWorkflow({
           label: "Medicine",
           type: "searchable-select",
           required: true,
-          options: db.medicines.map((m) => ({
+          options: medicineChoices.map((m) => ({
             value: m.id,
             label: `${m.name} · ${m.type} · ${m.stock} ${m.unit} available`,
           })),

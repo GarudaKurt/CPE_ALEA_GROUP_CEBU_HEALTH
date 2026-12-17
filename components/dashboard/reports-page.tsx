@@ -18,7 +18,6 @@ import { useData } from "./data-provider";
 import { DataTable, FilterSelect, PageHeading } from "./shared";
 import { distributionRows } from "@/lib/data/selectors";
 import { dateKey, dateTime, number } from "@/lib/format";
-import { MEDICINE_TYPES } from "@/types/domain";
 
 interface ReportRow {
   id: string;
@@ -54,7 +53,7 @@ export function ReportsPage() {
     criteria: string;
   } | null>(null);
   function change(key: keyof typeof filters, value: string) {
-    setFilters((current) => ({ ...current, [key]: value }));
+    setFilters((current) => ({ ...current, ...(key === "source" ? { medicine: "all", type: "all" } : {}), [key]: value }));
   }
   const columns = useMemo<ColumnDef<ReportRow>[]>(
     () => [
@@ -79,6 +78,8 @@ export function ReportsPage() {
     [],
   );
   if (!db) return null;
+  const distributedIds = new Set(db.distributions.map(row => row.medicineId));
+  const medicineChoices = filters.source === "inventory" ? db.medicines : [...db.medicines, ...db.archivedMedicines.filter(m => distributedIds.has(m.id))];
   const source: ReportRow[] =
     filters.source === "distribution"
       ? distributionRows(db).map((r) => ({ ...r, date: r.distributedAt }))
@@ -248,7 +249,7 @@ export function ReportsPage() {
               allLabel="All medicines"
               value={filters.medicine}
               onChange={(v) => change("medicine", v)}
-              options={db.medicines.map((m) => ({
+              options={medicineChoices.map((m) => ({
                 value: m.id,
                 label: `${m.name} · ${m.type}`,
               }))}
@@ -261,7 +262,7 @@ export function ReportsPage() {
               allLabel="All types"
               value={filters.type}
               onChange={(v) => change("type", v)}
-              options={MEDICINE_TYPES.map((value) => ({ value, label: value }))}
+              options={[...new Set(medicineChoices.map(m => m.type))].map((value) => ({ value, label: value }))}
             />
           </div>
           <div>
@@ -355,7 +356,7 @@ export function ReportsPage() {
                 rows: result,
                 source: filters.source,
                 generatedAt: new Date().toISOString(),
-                criteria: `Barangay: ${filters.source === "inventory" ? "Central inventory" : (db.barangays.find((b) => b.id === filters.barangay)?.name ?? "All")} · Medicine: ${db.medicines.find((m) => m.id === filters.medicine)?.name ?? "All"} · Type: ${filters.type} · Dates: ${filters.from || "Any"} to ${filters.to || "Any"} · Month: ${filters.month} · Year: ${filters.year}`,
+                criteria: `Barangay: ${filters.source === "inventory" ? "Central inventory" : (db.barangays.find((b) => b.id === filters.barangay)?.name ?? "All")} · Medicine: ${medicineChoices.find((m) => m.id === filters.medicine)?.name ?? "All"} · Type: ${filters.type} · Dates: ${filters.from || "Any"} to ${filters.to || "Any"} · Month: ${filters.month} · Year: ${filters.year}`,
               })
             }
           >

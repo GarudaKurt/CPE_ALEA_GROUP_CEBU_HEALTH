@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { mockApplicantProfile } from "../../data/mock/applicant-profile";
 import { splitLegacyApplicantName } from "../applicant-name";
+import { reconcileMedicines } from "./medicine-catalog";
+import { MEDICINE_TYPES } from "../../types/domain";
 import { validateDatabase } from "./operations";
 
 const oldPerson = z
@@ -29,26 +31,23 @@ const versionTwo = legacyBase.extend({
 });
 
 /** Keep IDs, transaction links, saved edits, and all legacy name words when upgrading. */
-export function migrateDatabase(value: unknown) {
-  const version = z.object({ version: z.number() }).parse(value).version;
-  if (version === 3) return validateDatabase(value);
+function upgradeApplicants(value: unknown, version: number) {
+  if (version === 3) return legacyBase.parse(value);
   if (version === 2) {
     const legacy = versionTwo.parse(value);
-    return validateDatabase({
+    return {
       ...legacy,
       version: 3,
-      revision: legacy.revision + 1,
       applicants: legacy.applicants.map((person) => ({
         ...person,
         ...splitLegacyApplicantName(person.fullName),
       })),
-    });
+    };
   }
   const legacy = versionOne.parse(value);
-  return validateDatabase({
+  return {
     ...legacy,
     version: 3,
-    revision: legacy.revision + 1,
     applicants: legacy.recipients.map((person, index) => ({
       ...person,
       ...mockApplicantProfile(
@@ -62,5 +61,18 @@ export function migrateDatabase(value: unknown) {
       ...row,
       applicantId: row.recipientId,
     })),
-  });
+  };
+}
+
+export function migrateDatabase(value: unknown, now = new Date().toISOString()) {
+  const { version } = z.object({ version: z.number() }).parse(value);
+  if (version === 4) return validateDatabase(value);
+  const legacy = upgradeApplicants(value, version);
+  const db = validateDatabase({ ...legacy, version: 4, archivedMedicines: [] });
+  return {
+    ...db,
+    ...reconcileMedicines(db.medicines, now),
+    medicineTypes: [...MEDICINE_TYPES],
+    revision: db.revision + 1,
+  };
 }

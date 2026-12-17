@@ -8,6 +8,7 @@ import {
   stockSchema,
   userSchema,
 } from "./schemas";
+import { historicalMedicines, medicineNameKey } from "./medicine-catalog";
 import { normalizeApplicantSearch } from "./applicants";
 import { applicantFullName } from "../applicant-name";
 
@@ -20,7 +21,7 @@ export function stockStatus(stock: number, threshold: number): StockStatus {
 }
 export function summary(db: MockDatabase) {
   return {
-    types: new Set(db.medicines.map((m) => m.type)).size,
+    types: new Set(db.medicines.map((m) => m.type).filter(type => type !== "Unspecified")).size,
     stock: db.medicines.reduce((s, m) => s + m.stock, 0),
     low: db.medicines.filter(
       (m) => stockStatus(m.stock, m.lowStockThreshold) === "Low Stock",
@@ -53,7 +54,7 @@ export function applyCommand(
     action: MockDatabase["activities"][number]["action"],
     note: string,
   ) {
-    const medicine = requireRecord(db.medicines, id);
+    const medicine = requireRecord(historicalMedicines(db), id);
     const balance = medicine.stock + delta;
     if (!Number.isSafeInteger(balance) || balance < 0 || balance > 10000000)
       throw new Error(
@@ -80,8 +81,8 @@ export function applyCommand(
         db.medicines.some(
           (m) =>
             m.id !== command.id &&
-            m.name.toLowerCase() === input.name.toLowerCase() &&
-            m.type === input.type,
+            medicineNameKey(m.name) === medicineNameKey(input.name) &&
+            (m.type === input.type || m.type === "Unspecified" || input.type === "Unspecified"),
         )
       )
         throw new Error("This medicine and type already exist.");
@@ -115,6 +116,7 @@ export function applyCommand(
       break;
     }
     case "stock": {
+      requireRecord(db.medicines, command.id);
       const input = stockSchema.parse(command);
       changeStock(command.id, input.delta, "Stock adjustment", input.note);
       break;
@@ -159,13 +161,14 @@ export function applyCommand(
     case "save-distribution": {
       const input = distributionSchema.parse(command.input);
       const applicant = requireRecord(db.applicants, input.applicantId);
-      const medicine = requireRecord(db.medicines, input.medicineId);
+      const previous = command.id ? requireRecord(db.distributions, command.id) : undefined;
+      const medicine = requireRecord(previous?.medicineId === input.medicineId
+        ? historicalMedicines(db) : db.medicines, input.medicineId);
       if (input.distributedAt < medicine.addedAt)
         throw new Error("Distribution cannot predate medicine registration.");
       if (input.distributedAt < applicant.registeredAt)
         throw new Error("Distribution cannot predate applicant registration.");
-      if (command.id) {
-        const previous = requireRecord(db.distributions, command.id);
+      if (previous) {
         changeStock(
           previous.medicineId,
           previous.quantity,
@@ -219,8 +222,9 @@ export function applyCommand(
 
 export function validateDatabase(value: unknown): MockDatabase {
   const db = databaseSchema.parse(value);
+  const medicines = historicalMedicines(db);
   for (const rows of [
-    db.medicines,
+    medicines,
     db.distributions,
     db.applicants,
     db.users,
@@ -242,7 +246,7 @@ export function validateDatabase(value: unknown): MockDatabase {
     identities.add(identity);
   }
   for (const row of db.distributions) {
-    const medicine = requireRecord(db.medicines, row.medicineId);
+    const medicine = requireRecord(medicines, row.medicineId);
     const person = requireRecord(db.applicants, row.applicantId);
     if (
       row.distributedAt < medicine.addedAt ||
@@ -251,8 +255,8 @@ export function validateDatabase(value: unknown): MockDatabase {
       throw new Error("Saved distribution dates are inconsistent.");
   }
   for (const activity of db.activities)
-    requireRecord(db.medicines, activity.medicineId);
-  for (const medicine of db.medicines) {
+    requireRecord(medicines, activity.medicineId);
+  for (const medicine of medicines) {
     const events = db.activities.filter((a) => a.medicineId === medicine.id);
     let balance = 0;
     for (const event of events) {

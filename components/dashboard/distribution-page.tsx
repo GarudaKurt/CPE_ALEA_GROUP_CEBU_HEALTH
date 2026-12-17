@@ -18,7 +18,6 @@ import { DistributionWorkflow } from "./distribution-workflow";
 import { RecordActions } from "./record-actions";
 import { distributionRows, type DistributionRow } from "@/lib/data/selectors";
 import { dateTime, number } from "@/lib/format";
-import { MEDICINE_TYPES } from "@/types/domain";
 
 export function DistributionPage() {
   const { db, execute } = useData();
@@ -139,7 +138,7 @@ export function DistributionPage() {
               allLabel="All medicine types"
               value={type}
               onChange={setType}
-              options={MEDICINE_TYPES.map((value) => ({ value, label: value }))}
+              options={[...new Set(rows.map(row => row.type))].map((value) => ({ value, label: value }))}
             />
             <FilterSelect
               label="Consumption status"

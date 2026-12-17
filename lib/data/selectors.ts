@@ -1,8 +1,10 @@
 import type { Distribution, MockDatabase } from "../../types/domain";
 import { applicantFullName } from "../applicant-name";
+import { historicalMedicines } from "./medicine-catalog";
 export function distributionRows(db: MockDatabase) {
+  const medicines = historicalMedicines(db);
   return db.distributions.map((d: Distribution) => {
-    const medicine = db.medicines.find((m) => m.id === d.medicineId)!;
+    const medicine = medicines.find((m) => m.id === d.medicineId)!;
     const person = db.applicants.find((p) => p.id === d.applicantId)!;
     const barangay = db.barangays.find((b) => b.id === person.barangayId)!;
     return {

@@ -6,6 +6,7 @@ export const MEDICINE_TYPES = [
   "Cream",
   "Drops",
   "Injection",
+  "Unspecified",
 ] as const;
 export type MedicineType = (typeof MEDICINE_TYPES)[number];
 export const USER_ROLES = ["City Health Worker", "Cebu City Worker"] as const;
@@ -27,6 +28,7 @@ export interface Medicine {
   updatedAt: string;
   outOfStockAt: string | null;
 }
+export type CatalogMedicine = Pick<Medicine, "id" | "name" | "type" | "unit" | "category">;
 export const GENDERS = [
   "Female",
   "Male",
@@ -88,9 +90,10 @@ export interface Preferences {
   compactRows: boolean;
 }
 export interface MockDatabase {
-  version: 3;
+  version: 4;
   revision: number;
   medicines: Medicine[];
+  archivedMedicines: Medicine[];
   distributions: Distribution[];
   applicants: Applicant[];
   users: RegisteredUser[];

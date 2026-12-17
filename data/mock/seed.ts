@@ -1,10 +1,9 @@
 import {
   MEDICINE_TYPES,
   type MockDatabase,
-  type Distribution,
-  type InventoryActivity,
 } from "../../types/domain";
-import { barangayNames, catalog } from "./catalog";
+import { barangayNames } from "./catalog";
+import { reconcileMedicines } from "../../lib/data/medicine-catalog";
 import { mockApplicantProfile } from "./applicant-profile";
 
 const firstNames = [
@@ -50,7 +49,7 @@ const date = (days: number, hours = 0) =>
   new Date(Date.UTC(2026, 4, 1, 1 + hours) + days * 86400000).toISOString();
 
 /** Deterministic, entirely synthetic identities; stable IDs make relationships reproducible. */
-export function createMockDatabase(): MockDatabase {
+export function createMockDatabase(now = new Date().toISOString()): MockDatabase {
   const barangays = barangayNames.map((name, i) => ({
     id: `BRG-${pad(i + 1)}`,
     name,
@@ -74,75 +73,14 @@ export function createMockDatabase(): MockDatabase {
     barangayId: barangays[i % barangays.length].id,
     registeredAt: date(i % 20),
   }));
-  const medicines = MEDICINE_TYPES.flatMap((type, group) =>
-    catalog[type].names.map((name, i) => {
-      const index = group * 16 + i;
-      return {
-        id: `MED-${pad(index + 1)}`,
-        name,
-        type,
-        category: catalog[type].category,
-        unit: catalog[type].unit,
-        stock:
-          index % 11 === 0
-            ? 0
-            : index % 5 === 0
-              ? 12 + (index % 24)
-              : 180 + index * 13,
-        lowStockThreshold: 50,
-        addedAt: date(0),
-        updatedAt: date(0),
-        outOfStockAt: null as string | null,
-      };
-    }),
-  );
-  const distributions: Distribution[] = Array.from({ length: 180 }, (_, i) => ({
-    id: `DST-${pad(i + 1)}`,
-    medicineId: medicines[i % medicines.length].id,
-    applicantId: applicants[i % applicants.length].id,
-    supplyNeeded: 5 + (i % 16),
-    quantity: 5 + (i % 16),
-    distributedAt: date(30 + i, i % 7),
-    consumedAt: i < 164 ? date(33 + i, i % 7) : null,
-    notes: "Fictional community health supply record.",
-  }));
-  const activities: InventoryActivity[] = [];
-  for (const medicine of medicines) {
-    const related = distributions.filter((d) => d.medicineId === medicine.id);
-    let balance =
-      medicine.stock + related.reduce((sum, row) => sum + row.quantity, 0);
-    activities.push({
-      id: `ACT-${pad(activities.length + 1)}`,
-      medicineId: medicine.id,
-      action: "Opening stock",
-      delta: balance,
-      balance,
-      occurredAt: medicine.addedAt,
-      note: "Synthetic opening balance",
-    });
-    for (const row of related) {
-      balance -= row.quantity;
-      activities.push({
-        id: `ACT-${pad(activities.length + 1)}`,
-        medicineId: medicine.id,
-        action: "Distribution",
-        delta: -row.quantity,
-        balance,
-        occurredAt: row.distributedAt,
-        note: row.id,
-      });
-      medicine.updatedAt = row.distributedAt;
-    }
-    if (medicine.stock === 0) medicine.outOfStockAt = medicine.updatedAt;
-  }
   return {
-    version: 3,
+    version: 4,
     revision: 0,
-    medicines,
-    distributions,
+    ...reconcileMedicines([], now),
+    distributions: [],
     applicants,
     users,
-    activities,
+    activities: [],
     barangays,
     medicineTypes: [...MEDICINE_TYPES],
     preferences: {

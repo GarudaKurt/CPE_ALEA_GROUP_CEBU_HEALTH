@@ -21,11 +21,11 @@ Open http://localhost:3000/dashboard. Routes:
 | `/dashboard/users`          | User registration, edits, status changes, and deletion         |
 | `/dashboard/settings`       | Profile label, table preferences, and demo reset               |
 
-## Mock datasets
+## Medicine catalog and demo records
 
-`data/mock/seed.ts` deterministically generates 112 medicines, 180 distributions, 64 users, 120 applicants, 292 inventory activities, 25 barangays, and seven dosage forms. The medicine catalog lives in `data/mock/catalog.ts`. Personal records are fictional and emails use `example.com`. Public barangay names were checked against the [PSA Cebu City PSGC directory](https://psa.gov.ph/classification/psgc/barangays/0730600000). No patient or government employee data is included.
+The front end reads the 12 department-listed items from `data/medicine-catalog.ts`. Strengths and brands identify separate items. Multi Vita and Metformin Hydrochloride have no confirmed strength. New inventories start with zero recorded units and an empty stock ledger. Use **Update stock** to record the opening count.
 
-The seven medicine types are Tablet, Capsule, Syrup, Suspension, Cream, Drops, and Injection. Quantities are stock units, never treatment or dosing guidance. All transaction displays and date filters use Asia/Manila (UTC+8). Seed history spans May–November 2026.
+On first load, older browser data migrates in place. Matching medicines retain their IDs, balances, and stock movements. Other saved medicines remain available to historical distributions, activity logs, and reports. The applicant and personnel directories still use fictional records. Stock and transactions are stored in the current browser.
 
 ## Architecture and integration
 
@@ -65,9 +65,9 @@ The mock tests check dataset counts, references, dates, ledger balances, stock t
 
 Distribution starts with full name, Person ID, or contact search. Selecting an applicant reveals read-only personal details and the medicine form. If no match exists, registration opens within the same workflow; cancel returns to the search, and successful registration selects the new applicant automatically. Switching between applicant search and the medicine form preserves unsaved medicine field values.
 
-The mock database is now version 3. Applicants store required `firstName` and `lastName` fields and an optional `middleName`; `lib/applicant-name.ts` composes their complete name for tables, applicant search, profile details, distribution records, and printed reports. No separate applicant `fullName` is stored, so edits cannot leave a stale display name. Personnel accounts retain their existing name model.
+Browser storage uses schema version 4. Applicants store required `firstName` and `lastName` fields and an optional `middleName`; `lib/applicant-name.ts` composes their complete name for tables, applicant search, profile details, distribution records, and printed reports. No separate applicant `fullName` is stored, so edits cannot leave a stale display name. Personnel accounts retain their existing name model.
 
-`lib/data/migrations.ts` upgrades saved versions 1 and 2 in place, retaining Person IDs, every legacy name word, email metadata, registration dates, stock edits, personnel accounts, and distribution relationships. Older free-text names are conservatively split into the first word and remaining surname words, leaving the middle name blank. Ambiguous and single-word names are flagged for review on edit rather than guessing or losing information. All new registrations and edits require first and last names. The existing localStorage key remains unchanged; migration runs once without resetting saved data.
+`lib/data/migrations.ts` upgrades saved versions 1 through 3 in place, retaining Person IDs, every legacy name word, email metadata, registration dates, stock edits, personnel accounts, and distribution relationships. Older free-text names are conservatively split into the first word and remaining surname words, leaving the middle name blank. Ambiguous and single-word names are flagged for review on edit rather than guessing or losing information. All new registrations and edits require first and last names. The existing localStorage key remains unchanged; migration runs once without resetting saved data.
 
 This project currently has no backend API or SQL database. The shared TypeScript models, Zod validation, mutation service, and versioned mock storage are the integration contract. An API repository can replace localStorage through `DataRepository` without changing these components.
 

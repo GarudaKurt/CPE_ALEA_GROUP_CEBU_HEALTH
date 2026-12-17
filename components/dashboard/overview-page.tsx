@@ -1,4 +1,5 @@
 "use client";
+import { historicalMedicines } from "@/lib/data/medicine-catalog";
 
 import Link from "next/link";
 import {
@@ -29,6 +30,7 @@ import { dateTime, number } from "@/lib/format";
 export function OverviewPage() {
   const { db } = useData();
   if (!db) return null;
+  const medicinesForHistory = historicalMedicines(db);
   const stats = summary(db);
   const cards = [
     {
@@ -181,7 +183,7 @@ export function OverviewPage() {
           </TableHeader>
           <TableBody>
             {recent.map((row) => {
-              const medicine = db.medicines.find(
+              const medicine = medicinesForHistory.find(
                 (m) => m.id === row.medicineId,
               )!;
               return (

@@ -1,5 +1,7 @@
 "use client";
 
+import { medicineCatalog } from "@/data/medicine-catalog";
+
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -125,11 +127,7 @@ function EmailField({
 }
 
 function PreviewPanel() {
-  const rows = [
-    { initials: "PP", name: "Personal protective equipment", detail: "Surgical masks", stock: "In stock", tone: "green", count: "2,450" },
-    { initials: "MS", name: "Medical supplies", detail: "Examination gloves", stock: "Low stock", tone: "amber", count: "128" },
-    { initials: "VC", name: "Vaccination supplies", detail: "Syringes · 3 mL", stock: "In stock", tone: "green", count: "860" },
-  ];
+  const rows = medicineCatalog.slice(0, 3);
   return (
     <div className="preview-window" aria-label="Decorative inventory dashboard preview">
       <div className="preview-window__bar">
@@ -142,17 +140,15 @@ function PreviewPanel() {
           <span className="preview-avatar">CH</span>
         </div>
         <div className="stat-grid">
-          <div className="stat-card"><span className="stat-card__icon stat-card__icon--sage"><CrossIcon width="17" height="17" /></span><span className="stat-card__label">Total items</span><strong>1,284</strong><span className="stat-card__caption">Across all facilities</span></div>
-          <div className="stat-card"><span className="stat-card__icon stat-card__icon--gold"><CheckIcon width="17" height="17" /></span><span className="stat-card__label">Needs attention</span><strong>08</strong><span className="stat-card__caption">Low stock alerts</span></div>
+          <div className="stat-card"><span className="stat-card__icon stat-card__icon--sage"><CrossIcon width="17" height="17" /></span><span className="stat-card__label">Medicines</span><strong>{medicineCatalog.length}</strong><span className="stat-card__caption">Listed in the catalog</span></div>
+          <div className="stat-card"><span className="stat-card__icon stat-card__icon--gold"><CheckIcon width="17" height="17" /></span><span className="stat-card__label">Strength listed</span><strong>{medicineCatalog.filter(m => /\d+ mg$/.test(m.name)).length}</strong><span className="stat-card__caption">Medicines with confirmed strength</span></div>
         </div>
-        <div className="preview-table-head"><strong>Recently updated</strong><span>View all <ArrowRightIcon width="14" height="14" /></span></div>
+        <div className="preview-table-head"><strong>Medicine catalog</strong></div>
         <div className="preview-table">
           {rows.map((row) => (
-            <div className="preview-row" key={row.initials}>
-              <span className="preview-row__avatar">{row.initials}</span>
-              <div className="preview-row__name"><strong>{row.name}</strong><span>{row.detail}</span></div>
-              <strong className="preview-row__count">{row.count}</strong>
-              <span className={`stock-pill stock-pill--${row.tone}`}>{row.stock}</span>
+            <div className="preview-row" key={row.id}>
+              <span className="preview-row__avatar">{row.name.slice(0, 2).toUpperCase()}</span>
+              <div className="preview-row__name"><strong>{row.name}</strong><span>{row.id}</span></div>
             </div>
           ))}
         </div>

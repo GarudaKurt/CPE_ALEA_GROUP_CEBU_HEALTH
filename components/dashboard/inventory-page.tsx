@@ -1,4 +1,5 @@
 "use client";
+import { historicalMedicines } from "@/lib/data/medicine-catalog";
 
 import { useMemo, useState } from "react";
 import { Plus, History, Boxes } from "lucide-react";
@@ -25,7 +26,7 @@ import {
 } from "@/types/domain";
 
 const medicineFields: FormField[] = [
-  { name: "name", label: "Medicine name & strength", required: true },
+  { name: "name", label: "Medicine name (include strength if known)", required: true },
   {
     name: "type",
     label: "Medicine type",
@@ -142,6 +143,7 @@ export function InventoryPage() {
     [],
   );
   if (!db) return null;
+  const medicinesForHistory = historicalMedicines(db);
   const filtered = db.medicines.filter(
     (m) =>
       (type === "all" || m.type === type) &&
@@ -184,7 +186,7 @@ export function InventoryPage() {
           data={db.activities.map((a) => ({
             ...a,
             medicineName:
-              db.medicines.find((m) => m.id === a.medicineId)?.name ?? "",
+              medicinesForHistory.find((m) => m.id === a.medicineId)?.name ?? "",
           }))}
           columns={activityColumns}
           initialSorting={[{ id: "occurredAt", desc: true }]}
@@ -215,7 +217,7 @@ export function InventoryPage() {
                 value={type}
                 onChange={setType}
                 allLabel="All medicine types"
-                options={MEDICINE_TYPES.map((value) => ({
+                options={[...new Set(db.medicines.map(m => m.type))].map((value) => ({
                   value,
                   label: value,
                 }))}

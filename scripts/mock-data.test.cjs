@@ -36,6 +36,19 @@ const {
   getPaginationRowModel,
 } = require("@tanstack/table-core");
 
+// Stock and transactions belong to individual test scenarios, never to the live seed.
+function stockedFixture() {
+  const now = "2026-05-25T01:00:00.000Z";
+  let db = createMockDatabase(now);
+  for (const med of db.medicines.slice(0, 2)) {
+    db = applyCommand(db, { kind: "stock", id: med.id, delta: 200, note: "Test delivery" }, now);
+  }
+  return applyCommand(db, { kind: "save-distribution", input: {
+    medicineId: db.medicines[1].id, applicantId: db.applicants[0].id, quantity: 2,
+    supplyNeeded: 2, distributedAt: now, consumedAt: null, notes: "",
+  } }, now);
+}
+
 test("all page sizes, text search and sorting operate over the complete dataset", () => {
   const db = createMockDatabase();
   function table(pageSize, globalFilter = "") {
@@ -61,20 +74,20 @@ test("all page sizes, text search and sorting operate over the complete dataset"
   }
   for (const size of [10, 20, 30, 50, db.medicines.length]) {
     const grid = table(size);
-    assert.equal(grid.getRowModel().rows.length, size);
-    assert.equal(grid.getPageCount(), Math.ceil(112 / size));
+    assert.equal(grid.getRowModel().rows.length, Math.min(size, db.medicines.length));
+    assert.equal(grid.getPageCount(), Math.ceil(db.medicines.length / size));
     assert.equal(
       grid.getRowModel().rows[0].original.stock,
       Math.max(...db.medicines.map((m) => m.stock)),
     );
   }
-  const found = table(10, "paracetamol");
-  assert.equal(found.getFilteredRowModel().rows.length, 4);
+  const found = table(10, "losartan");
+  assert.equal(found.getFilteredRowModel().rows.length, 2);
   assert.ok(
     found
       .getRowModel()
       .rows.every((row) =>
-        row.original.name.toLowerCase().includes("paracetamol"),
+        row.original.name.toLowerCase().includes("losartan"),
       ),
   );
   assert.equal(table(10, "no such medicine").getRowModel().rows.length, 0);
@@ -82,14 +95,14 @@ test("all page sizes, text search and sorting operate over the complete dataset"
 
 test("seed counts, IDs, fictional emails, foreign keys, chronological dates and stock ledger", () => {
   const db = validateDatabase(createMockDatabase());
-  assert.equal(db.medicines.length, 112);
-  assert.equal(db.distributions.length, 180);
+  assert.equal(db.medicines.length, 12);
+  assert.equal(db.distributions.length, 0);
   assert.equal(db.users.length, 64);
-  assert.equal(db.activities.length, 292);
+  assert.equal(db.activities.length, 0);
   assert.equal(db.barangays.length, 25);
-  assert.equal(db.medicineTypes.length, 7);
+  assert.equal(db.medicineTypes.length, 8);
   assert.equal(db.applicants.length, 120);
-  assert.deepEqual(createMockDatabase(), db);
+  assert.deepEqual(createMockDatabase(db.medicines[0].addedAt), db);
   for (const person of [...db.users, ...db.applicants])
     assert.match(person.email, /@example\.com$/);
   for (const record of db.distributions) {
@@ -117,12 +130,12 @@ test("seed counts, IDs, fictional emails, foreign keys, chronological dates and 
   }
   assert.deepEqual(
     new Set(db.medicines.map((m) => stockStatus(m.stock, m.lowStockThreshold))),
-    new Set(["Available", "Low Stock", "Out of Stock"]),
+    new Set(["Out of Stock"]),
   );
 });
 
 test("distribution create, correction across medicines, consumption, delete and atomic rejection", () => {
-  const seed = createMockDatabase();
+  const seed = stockedFixture();
   const medicine = seed.medicines.find((m) => m.stock > 100);
   const other = seed.medicines.find(
     (m) => m.id !== medicine.id && m.stock > 100,
@@ -193,8 +206,37 @@ test("distribution create, correction across medicines, consumption, delete and 
   );
 });
 
+test("catalog migration preserves matching IDs, resolves collisions and keeps historical items on their original ledger", () => {
+  const old = stockedFixture();
+  old.version = 3;
+  delete old.archivedMedicines;
+  // A dated transaction references this ID; its product must never be relabelled.
+  old.medicines[1].name = "Metformin 500 mg";
+  const manuallyAdded = { ...old.medicines[2], id: "MED-custom", name: "Losartan 100mg", type: "Tablet" };
+  old.medicines.push(manuallyAdded);
+  old.medicines.find(m => m.id === "MED-0119").name = "Multivitamins syrup";
+  const upgraded = validateDatabase(migrateDatabase(old));
+  assert.equal(upgraded.medicines.length, 12);
+  assert.equal(upgraded.medicines.find(m => m.name === "Losartan 100 mg").id, "MED-custom");
+  assert.equal(upgraded.medicines.find(m => m.name === "Losartan 50 mg").id, "MED-0004");
+  assert.equal(upgraded.medicines.find(m => m.name === "Amlodipine 5 mg").id, "MED-0003");
+  assert.equal(upgraded.medicines.find(m => m.name === "Omeprazole 40 mg").id, "MED-0022");
+  assert.equal(upgraded.medicines.find(m => m.name === "Cetirizine 10 mg").id, "MED-0006");
+  assert.notEqual(upgraded.medicines.find(m => m.name === "Multi Vita").id, "MED-0119");
+  assert.ok(upgraded.medicines.some(m => m.name === "Metformin Hydrochloride"));
+  assert.deepEqual(upgraded.distributions, old.distributions);
+  assert.deepEqual(upgraded.activities, old.activities);
+  assert.equal(distributionRows(upgraded)[0].medicineName, "Metformin 500 mg");
+  assert.deepEqual(migrateDatabase(upgraded), upgraded);
+  const row = old.distributions[0];
+  assert.throws(() => applyCommand(upgraded, { kind: "save-distribution", input: row }));
+  const corrected = applyCommand(upgraded, { kind: "save-distribution", id: row.id, input: { ...row, quantity: 1 } });
+  assert.equal(validateDatabase(corrected).archivedMedicines.find(m => m.id === row.medicineId).stock, 199);
+  assert.throws(() => applyCommand(upgraded, { kind: "save-medicine", input: { ...manuallyAdded, name: "LOSARTAN  100 mg" } }), /already/);
+});
+
 test("stock transitions, audit balance, metadata, duplicate user protection and deletion", () => {
-  const db = createMockDatabase();
+  const db = stockedFixture();
   const medicine = db.medicines[1];
   const empty = applyCommand(db, {
     kind: "stock",
@@ -244,7 +286,7 @@ test("stock transitions, audit balance, metadata, duplicate user protection and 
 });
 
 test("applicant profiles, normalized search, duplicate detection, stable IDs and distribution history", () => {
-  const seed = createMockDatabase();
+  const seed = stockedFixture();
   assert.ok(seed.applicants.length >= 100);
   for (const person of seed.applicants) {
     assert.match(person.contactNumber, /^09\d{9}$/);
@@ -353,7 +395,7 @@ test("applicant profiles, normalized search, duplicate detection, stable IDs and
 });
 
 test("legacy recipient data migrates once while preserving identities, saved edits, and transactions", async () => {
-  const seed = createMockDatabase();
+  const seed = stockedFixture();
   const legacy = {
     ...seed,
     version: 1,
@@ -378,7 +420,7 @@ test("legacy recipient data migrates once while preserving identities, saved edi
   };
   delete legacy.applicants;
   const migrated = migrateDatabase(legacy);
-  assert.equal(migrated.version, 3);
+  assert.equal(migrated.version, 4);
   assert.equal(migrated.revision, 18);
   assert.deepEqual(
     migrated.applicants.map((p) => p.id),
@@ -399,12 +441,12 @@ test("legacy recipient data migrates once while preserving identities, saved edi
   });
   const repository = new LocalRepository();
   assert.deepEqual(await repository.load(), migrated);
-  assert.equal(JSON.parse(memory.get(STORAGE_KEY)).version, 3);
+  assert.equal(JSON.parse(memory.get(STORAGE_KEY)).version, 4);
   assert.deepEqual(await repository.load(), migrated);
 });
 
 test("split names require first and last, allow an omitted middle, and compose every applicant display", () => {
-  const seed = createMockDatabase();
+  const seed = stockedFixture();
   const profile = { ...seed.applicants[0], contactNumber: "09009999001" };
   for (const names of [
     { firstName: "", lastName: "Reyes" },
@@ -478,7 +520,7 @@ test("split names require first and last, allow an omitted middle, and compose e
 });
 
 test("version 2 names migrate without dropping compound names, single names, IDs or history", async () => {
-  const seed = createMockDatabase();
+  const seed = stockedFixture();
   const legacy = {
     ...seed,
     version: 2,
@@ -497,7 +539,7 @@ test("version 2 names migrate without dropping compound names, single names, IDs
     }),
   };
   const migrated = migrateDatabase(legacy);
-  assert.equal(migrated.version, 3);
+  assert.equal(migrated.version, 4);
   assert.equal(migrated.revision, 8);
   assert.equal(
     applicantFullName(migrated.applicants[0]),
@@ -535,7 +577,7 @@ test("version 2 names migrate without dropping compound names, single names, IDs
   });
   const repository = new LocalRepository();
   assert.deepEqual(await repository.load(), migrated);
-  assert.equal(JSON.parse(memory.get(STORAGE_KEY)).version, 3);
+  assert.equal(JSON.parse(memory.get(STORAGE_KEY)).version, 4);
   assert.deepEqual(await repository.load(), migrated);
 });
 
@@ -563,5 +605,5 @@ test("repository survives reload, rejects stale saves, detects corruption, and r
   await assert.rejects(() => repo.load());
   const restored = await repo.reset();
   assert.equal(restored.revision, 0);
-  assert.deepEqual(await repo.load(), createMockDatabase());
+  assert.deepEqual(await repo.load(), restored);
 });
