@@ -3,7 +3,9 @@
 import { medicineCatalog } from "@/data/medicine-catalog";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { supabase, rememberLogin } from "@/lib/supabase/client";
+import { useEffect, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -173,6 +175,7 @@ function Showcase() {
 }
 
 export function AuthScreen({ mode }: { mode: AuthMode }) {
+  const router = useRouter();
   const isLogin = mode === "login";
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -183,6 +186,13 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
   const [errors, setErrors] = useState<FormErrors>({});
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!window.location.search.includes("code=")) return;
+    void supabase().auth.getSession().then(({ data, error }) => {
+      setMessage(error || !data.session ? "The confirmation link expired or was opened in another browser." : "Email confirmed. Sign in to continue.");
+    });
+  }, []);
 
   function validate() {
     const next: FormErrors = {};
@@ -200,20 +210,40 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
     setMessage("");
     if (!validate()) return;
     setLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 650));
-    setLoading(false);
-    setMessage(isLogin
-      ? "Your details are ready. Connect an authentication service to sign in."
-      : "Your details are ready. Connect an authentication service to submit your request.");
+    try {
+      rememberLogin(isLogin ? rememberMe : true);
+      if (isLogin) {
+        const { error } = await supabase().auth.signInWithPassword({ email: email.trim(), password });
+        if (error) throw error;
+        router.replace("/dashboard");
+      } else {
+        const { error } = await supabase().auth.signUp({ email: email.trim(), password, options: {
+          data: { fullName: fullName.trim(), role: roleLabels[role as Role] },
+          emailRedirectTo: window.location.origin + "/login",
+        } });
+        if (error) throw error;
+        setMessage("Check your email for a confirmation link. A department administrator can approve your workspace access.");
+      }
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Authentication failed. Please retry.");
+    } finally { setLoading(false); }
   }
 
-  function handleForgotPassword() {
+  async function handleForgotPassword() {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setErrors({ email: "Enter your email address first." });
       document.getElementById("email")?.focus();
       return;
     }
-    setMessage("Password reset is not connected yet. Contact your department administrator for help.");
+    setLoading(true);
+    try {
+      const { error } = await supabase().auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: window.location.origin + "/reset-password",
+      });
+      if (error) throw error;
+      setMessage("If this account exists, a password reset link will arrive by email.");
+    } catch (cause) { setMessage(cause instanceof Error ? cause.message : "Unable to request password reset."); }
+    finally { setLoading(false); }
   }
 
   return (
@@ -269,7 +299,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
                     <Checkbox id="rememberMe" name="rememberMe" checked={rememberMe} onCheckedChange={(checked) => setRememberMe(checked === true)} />
                     <Label htmlFor="rememberMe" className="cursor-pointer text-xs font-normal">Remember me</Label>
                   </div>
-                  <Button type="button" variant="link" className="text-link" onClick={handleForgotPassword}>Forgot password?</Button>
+                  <Button type="button" variant="link" className="text-link" disabled={loading} onClick={handleForgotPassword}>Forgot password?</Button>
                 </div>
               )}
 
@@ -283,7 +313,6 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
               {isLogin ? "New to the department?" : "Already have an account?"}{" "}
               <Link href={isLogin ? "/create-account" : "/login"}>{isLogin ? "Create an account" : "Sign in"}</Link>
             </p>
-            {isLogin && <p className="demo-entry"><Link href="/dashboard">Explore the demo workspace <ArrowRightIcon width="14" height="14" /></Link></p>}
             {!isLogin && <p className="access-note"><ShieldCheckIcon width="15" height="15" /> Account access may require department verification.</p>}
           </div>
         </div>

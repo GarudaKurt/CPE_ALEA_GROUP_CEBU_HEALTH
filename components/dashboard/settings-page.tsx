@@ -1,24 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { Database, Pencil, RotateCcw, Settings2 } from "lucide-react";
-import { toast } from "sonner";
+import { Database, Pencil, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useData } from "./data-provider";
-import { ConfirmDialog, PageHeading } from "./shared";
+import { PageHeading } from "./shared";
 import { FormSheet } from "./form-sheet";
 import { preferencesSchema } from "@/lib/data/schemas";
 
 export function SettingsPage() {
-  const { db, execute, reset } = useData();
+  const { db, execute } = useData();
   const [editing, setEditing] = useState(false);
-  const [confirm, setConfirm] = useState(false);
   if (!db) return null;
   return (
     <>
       <PageHeading
         title="Settings"
-        description="Personalize this workspace and manage locally saved demonstration data."
+        description="Manage your personal workspace preferences."
       />
       <div className="settings-grid">
         <section className="dashboard-card">
@@ -67,9 +65,9 @@ export function SettingsPage() {
             <div>
               <h2>
                 <Database size={19} />
-                Demo data
+                Department data
               </h2>
-              <p>Changes are saved in this browser.</p>
+              <p>Records available to your account.</p>
             </div>
           </div>
           <div className="demo-data-details">
@@ -79,18 +77,11 @@ export function SettingsPage() {
               applicants · {db.activities.length} stock activities
             </p>
             <p>
-              Fictional personal and healthcare records. Medicine types
+              Medicine types
               represent dosage forms. Quantities are inventory units, not dosing
               instructions.
             </p>
-            <Button
-              variant="outline"
-              className="text-destructive"
-              onClick={() => setConfirm(true)}
-            >
-              <RotateCcw />
-              Reset demo data
-            </Button>
+
           </div>
         </section>
       </div>
@@ -132,22 +123,7 @@ export function SettingsPage() {
           onClose={() => setEditing(false)}
         />
       )}
-      <ConfirmDialog
-        open={confirm}
-        onClose={() => setConfirm(false)}
-        title="Restore the initial mock datasets?"
-        description="All local registrations, edits, and stock changes will be replaced by the original fictional records."
-        destructive
-        confirmLabel="Reset demo data"
-        onConfirm={async () => {
-          try {
-            await reset();
-            toast.success("Demo data restored");
-          } catch {
-            toast.error("Reset failed. Check browser storage permissions.");
-          }
-        }}
-      />
+
     </>
   );
 }

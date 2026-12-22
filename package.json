@@ -7,10 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:mock": "node --test scripts/mock-data.test.cjs"
+    "test:mock": "node --test scripts/mock-data.test.cjs",
+    "test:db": "node --test scripts/supabase.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.14",
+    "@supabase/supabase-js": "^2.121.0",
     "@tanstack/react-table": "^8.21.3",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
@@ -30,6 +32,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",

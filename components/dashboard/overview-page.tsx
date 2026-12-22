@@ -96,7 +96,7 @@ export function OverviewPage() {
         }
       />
       <div className="summary-grid">
-        {cards.map(({ label, value, icon: StatIcon, detail, tone }) => (
+        {cards.filter(card => (card.label !== "Registered users" || db.permissions.admin) && (card.label !== "Medicines distributed" || db.permissions.health)).map(({ label, value, icon: StatIcon, detail, tone }) => (
           <Card
             key={label}
             className={`summary-card${tone ? ` summary-card--${tone}` : ""}`}

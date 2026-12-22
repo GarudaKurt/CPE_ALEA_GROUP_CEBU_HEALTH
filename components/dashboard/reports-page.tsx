@@ -186,8 +186,7 @@ export function ReportsPage() {
             </tbody>
           </table>
           <footer className="print-disclaimer">
-            Fictional demonstration records. This is not an official government
-            or patient record.
+            Cebu City Health Department · Internal report
           </footer>
         </>
       )}

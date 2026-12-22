@@ -8,7 +8,7 @@ export function RecordActions({
   onDelete,
 }: {
   onView: () => void;
-  onEdit: () => void;
+  onEdit?: () => void;
   onStock?: () => void;
   onDelete?: () => void;
 }) {
@@ -23,7 +23,7 @@ export function RecordActions({
       >
         <Eye />
       </Button>
-      <Button
+      {onEdit && <Button
         variant="ghost"
         size="icon-sm"
         aria-label="Edit record"
@@ -31,7 +31,7 @@ export function RecordActions({
         onClick={onEdit}
       >
         <Pencil />
-      </Button>
+      </Button>}
       {onStock && (
         <Button
           variant="ghost"

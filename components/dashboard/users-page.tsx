@@ -185,6 +185,7 @@ export function UsersPage() {
                   status: "Active",
                 }
           }
+          description="Register personnel using their sign-in email. They must create and verify their own password account."
           schema={userSchema}
           onSave={async (values) =>
             execute({
@@ -219,8 +220,8 @@ export function UsersPage() {
         }
         description={
           confirm?.kind === "delete"
-            ? "This removes the fictional user from this workspace."
-            : "This changes the mock account status. Access controls are not enabled in this demonstration."
+            ? "This removes the personnel record and its access to this workspace."
+            : "Inactive accounts lose access to department records."
         }
         confirmLabel={
           confirm?.kind === "delete" ? "Delete user" : "Update status"

@@ -49,6 +49,7 @@ export interface FormField {
   selectionDefaults?: (value: string) => Record<string, string | number>;
   hint?: string;
   disabled?: boolean;
+  readOnly?: boolean;
   min?: string;
   max?: string;
   autoComplete?: string;
@@ -137,7 +138,7 @@ export function FormSheet({
             <SheetTitle>{title}</SheetTitle>
             <SheetDescription>
               {description ??
-                "Fictional demonstration record. Fields marked * are required."}
+                "Fields marked * are required."}
             </SheetDescription>
           </SheetHeader>
           <form
@@ -306,6 +307,7 @@ export function FormSheet({
                         valueAsNumber: field.type === "number",
                       })}
                       disabled={field.disabled}
+                      readOnly={field.readOnly}
                       aria-invalid={Boolean(errors[field.name])}
                       aria-describedby={
                         errors[field.name] ? `${field.name}-error` : undefined
@@ -377,7 +379,7 @@ export function DetailSheet({
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>
-            Fictional demonstration record details.
+            Department record details.
           </SheetDescription>
         </SheetHeader>
         <dl className="detail-list">

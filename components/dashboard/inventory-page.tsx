@@ -51,6 +51,7 @@ const medicineFields: FormField[] = [
 
 export function InventoryPage() {
   const { db, execute } = useData();
+  const canManage = db?.permissions.health === true;
   const [status, setStatus] = useState("all");
   const [type, setType] = useState("all");
   const [history, setHistory] = useState(false);
@@ -113,14 +114,14 @@ export function InventoryPage() {
         cell: ({ row }) => (
           <RecordActions
             onView={() => setEditor({ mode: "view", record: row.original })}
-            onEdit={() => setEditor({ mode: "edit", record: row.original })}
-            onStock={() => setEditor({ mode: "stock", record: row.original })}
-            onDelete={() => setDeletion(row.original)}
+            onEdit={canManage ? () => setEditor({ mode: "edit", record: row.original }) : undefined}
+            onStock={canManage ? () => setEditor({ mode: "stock", record: row.original }) : undefined}
+            onDelete={canManage ? () => setDeletion(row.original) : undefined}
           />
         ),
       },
     ],
-    [],
+    [canManage],
   );
   const activityColumns = useMemo<
     ColumnDef<InventoryActivity & { medicineName: string }>[]
@@ -155,7 +156,7 @@ export function InventoryPage() {
       <PageHeading
         title="Medicine Inventory"
         description="Monitor availability and keep every stock movement accounted for."
-        actions={
+        actions={canManage && (
           <>
             <Button variant="outline" onClick={() => setHistory(!history)}>
               {history ? <Boxes /> : <History />}
@@ -166,7 +167,7 @@ export function InventoryPage() {
               Add medicine
             </Button>
           </>
-        }
+        )}
       />
       <div className="section-summary">
         <span>
@@ -263,7 +264,7 @@ export function InventoryPage() {
         <FormSheet
           title="Edit medicine"
           defaults={{ ...record }}
-          fields={medicineFields}
+          fields={medicineFields.map(field => field.name === "name" ? { ...field, readOnly: true } : field)}
           schema={medicineSchema}
           onSave={async values => execute({
             kind: "save-medicine", id: record.id, input: medicineSchema.parse(values),

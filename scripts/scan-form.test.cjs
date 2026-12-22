@@ -55,6 +55,9 @@ test("map OCR output into draft fields and omit unreadable values", () => {
     contact_number: "09000000000", barangay: "Brgy. Lahug", birthdate: "2000-02-29", gender: "female",
   });
   const barangays = [{ id: "BRG-01", name: "Lahug" }];
+  const directory = [{ id: "BRG-0025", name: "Quiot Pardo" }, { id: "BRG-0014", name: "Hippodromo" }];
+  assert.equal(registrationValues({ ...fields, barangay: "Brgy. Quiot" }, directory).barangayId, "BRG-0025");
+  assert.equal(registrationValues({ ...fields, barangay: "Hipodromo" }, directory).barangayId, "BRG-0014");
   assert.deepEqual(registrationValues(fields, barangays), {
     firstName: "Ana", lastName: "Cruz", address: "Sample Street", contactNumber: "09000000000",
     barangayId: "BRG-01", birthdate: "2000-02-29", gender: "Female",

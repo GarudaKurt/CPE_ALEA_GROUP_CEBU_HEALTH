@@ -10,7 +10,10 @@ export const extractedApplicant = z.object({
 export function registrationValues(document: z.infer<typeof extractedApplicant>, barangays: Barangay[]) {
   const cleanBarangay = (name: string) => name.trim().replace(/^(barangay|brgy\.?)\s+/i, "")
     .normalize("NFC").toLocaleLowerCase();
-  const barangay = barangays.find(b => cleanBarangay(b.name) === cleanBarangay(document.barangay));
+  const scannedName = cleanBarangay(document.barangay);
+  const aliases: Record<string, string> = { quiot: "quiot pardo", hipodromo: "hippodromo" };
+  const barangay = barangays.find(b => cleanBarangay(b.name) === scannedName)
+    ?? barangays.find(b => cleanBarangay(b.name) === aliases[scannedName]);
   const gender = GENDERS.find(g => g.toLowerCase() === document.gender.trim().toLowerCase());
   const date = z.iso.date().safeParse(document.birthdate.trim());
   const phone = document.contact_number.replace(/[\s()-]/g, "");

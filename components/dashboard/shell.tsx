@@ -33,7 +33,7 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { Toaster } from "@/components/ui/sonner";
-import { ConfirmDialog } from "./shared";
+
 
 const navigation = [
   { title: "Overview", path: "/dashboard", icon: LayoutDashboard },
@@ -57,12 +57,17 @@ function Workspace({ children }: { children: ReactNode }) {
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobile, setMobile] = useState(false);
-  const [resetOpen, setResetOpen] = useState(false);
-  const { db, error, reload, reset } = useData();
+  const { db, error, reload, logout } = useData();
+  const permitted = (href: string) => {
+    if (href === "/dashboard/users") return db?.permissions.admin;
+    if (["/dashboard/applicants", "/dashboard/distribution", "/dashboard/reports"].includes(href)) return db?.permissions.health;
+    return true;
+  };
+  function signOut() { void logout().catch(e => toast.error(e.message)); }
   function nav(compact = false) {
     return (
       <nav aria-label="Main navigation" className="dashboard-nav">
-        {navigation.map(({ title, path: href, icon: NavIcon }, index) => (
+        {navigation.filter(item => permitted(item.path)).map(({ title, path: href, icon: NavIcon }, index) => (
           <div key={href}>
             {(index === 0 || index === 1 || href === "/dashboard/users") &&
               !compact && (
@@ -117,12 +122,10 @@ function Workspace({ children }: { children: ReactNode }) {
           <span className="workspace-avatar">CH</span>
           <div>
             <strong>{db?.preferences.displayName ?? "Department team"}</strong>
-            <span>Demo workspace</span>
+            <span>Department workspace</span>
           </div>
-          <Button asChild variant="ghost" size="icon-sm">
-            <Link href="/login" aria-label="Return to login">
-              <LogOut />
-            </Link>
+          <Button variant="ghost" size="icon-sm" onClick={signOut} aria-label="Sign out">
+            <LogOut />
           </Button>
         </div>
       </aside>
@@ -148,7 +151,7 @@ function Workspace({ children }: { children: ReactNode }) {
           </div>
           <div className="header-status">
             <span className="live-dot" />
-            Demo data
+            Department workspace
             <span className="header-divider" />
             <ShieldCheck size={15} />
             <span>Cebu City, PH</span>
@@ -162,9 +165,7 @@ function Workspace({ children }: { children: ReactNode }) {
               <p>{error}</p>
               <div className="flex justify-center gap-3">
                 <Button onClick={() => void reload()}>Retry</Button>
-                <Button variant="outline" onClick={() => setResetOpen(true)}>
-                  Reset demo data
-                </Button>
+
               </div>
             </div>
           ) : !db ? (
@@ -182,13 +183,13 @@ function Workspace({ children }: { children: ReactNode }) {
               <Skeleton className="h-96 w-full" />
             </div>
           ) : (
-            children
+            permitted(path) ? children : <p role="alert">Your department role does not have access to this page.</p>
           )}
         </main>
         <footer className="workspace-footer no-print">
           <span>© 2026 Cebu City Health Department</span>
           <span>
-            Fictional records · Front-end demonstration{" "}
+            Department workspace{" "}
             <ArrowUpRight size={12} />
           </span>
         </footer>
@@ -200,26 +201,9 @@ function Workspace({ children }: { children: ReactNode }) {
             <SheetDescription>Department workspace navigation</SheetDescription>
           </SheetHeader>
           {nav()}
+          <Button variant="outline" onClick={signOut}>Sign out</Button>
         </SheetContent>
       </Sheet>
-      <ConfirmDialog
-        open={resetOpen}
-        onClose={() => setResetOpen(false)}
-        title="Reset demonstration data?"
-        description="This removes your locally saved edits and restores all fictional seed records."
-        confirmLabel="Reset demo"
-        destructive
-        onConfirm={async () => {
-          try {
-            await reset();
-            toast.success("Demo data restored");
-          } catch {
-            toast.error(
-              "Browser storage is unavailable. Enable local storage and retry.",
-            );
-          }
-        }}
-      />
       <Toaster theme="light" richColors closeButton />
     </div>
   );
