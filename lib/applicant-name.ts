@@ -12,16 +12,3 @@ export function applicantFullName(person: NameParts) {
     .filter(Boolean)
     .join(" ");
 }
-
-/** Keep every legacy name word; never guess which words are middle names. */
-export function splitLegacyApplicantName(
-  fullName: string,
-): NameParts & { nameNeedsReview: boolean } {
-  const [firstName = "", ...remainder] = fullName.trim().split(/\s+/);
-  return {
-    firstName,
-    middleName: "",
-    lastName: remainder.join(" "),
-    nameNeedsReview: remainder.length !== 1,
-  };
-}

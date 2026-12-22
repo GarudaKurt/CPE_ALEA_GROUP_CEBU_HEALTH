@@ -11,12 +11,15 @@ The dashboard reads and writes department records through Supabase. Each environ
    ```sh
    npx supabase login
    npx supabase link --project-ref ghjrwpjqldpsurmwvckt
-   npx supabase migration list
-   npx supabase db push --dry-run
-   npx supabase db push
+   npx supabase migration list --remote
+   npx supabase db push --remote --dry-run
+   npx supabase db push --remote
+   npx supabase migration list --remote
    ```
 
-4. Set the following browser-safe variables in local `.env.local` and in the matching Vercel environment. Rebuild the application after changing them. The client also accepts the project's legacy anon key as the publishable key value. Keep privileged project credentials in the deployment operator's secret store.
+   With CLI v3.1 or newer, check that the target line names the hosted project. After the push, all four repository timestamps should appear in the Remote column. [Supabase CLI reference](https://supabase.com/docs/reference/cli/supabase-db-push)
+
+4. Set the following browser-safe variables in local `.env.local` and in the matching Vercel environment. Rebuild the application after changing them. Check that the production deployment contains the backend integration from commit `30bb49d`. The client also accepts the project's legacy anon key as the publishable key value. Keep privileged project credentials in the deployment operator's secret store.
 
    ```dotenv
    NEXT_PUBLIC_SUPABASE_URL=https://ghjrwpjqldpsurmwvckt.supabase.co
@@ -91,7 +94,7 @@ After a revision conflict, reload and review the latest values before submitting
 
 ## Verification and release checklist
 
-- [ ] Run `npm ci`, `npm run lint`, `npm run test:db`, `npm run test:mock`, `node --test scripts/scan-form.test.cjs` and `npm run build`.
+- [ ] Run `npm ci`, `npm run lint`, `npm run test:db`, `node --test scripts/scan-form.test.cjs` and `npm run build`.
 - [ ] For local Auth and HTTP integration tests, start the local Supabase CLI stack with Docker. Set `LOCAL_SUPABASE_PUBLIC_KEY` to its public key and run `node scripts/supabase-local.mjs`. The script creates a fictional user and a stock receipt in the disposable CLI project. It exercises confirmation, login, refresh, recovery, logout and PostgREST.
 - [ ] Review the migration list and apply to staging. Verify the catalog, barangay labels and RLS settings with the SQL below.
 - [ ] Confirm the email sender and redirect destinations on the deployed domain. Sign up, confirm, approve, sign in, recover a password and sign out.

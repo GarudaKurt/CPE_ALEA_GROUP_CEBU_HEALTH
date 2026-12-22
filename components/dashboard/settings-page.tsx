@@ -70,11 +70,11 @@ export function SettingsPage() {
               <p>Records available to your account.</p>
             </div>
           </div>
-          <div className="demo-data-details">
+          <div className="department-data-details">
             <p>
-              {db.medicines.length} medicines · {db.distributions.length}{" "}
-              distributions · {db.users.length} users · {db.applicants.length}{" "}
-              applicants · {db.activities.length} stock activities
+              {db.medicines.length} medicines
+              {db.permissions.health && <> · {db.distributions.length} distributions · {db.applicants.length} applicants · {db.activities.length} stock activities</>}
+              {db.permissions.admin && <> · {db.users.length} users</>}
             </p>
             <p>
               Medicine types

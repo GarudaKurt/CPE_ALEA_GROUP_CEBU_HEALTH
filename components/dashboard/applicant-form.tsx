@@ -77,15 +77,6 @@ export function ApplicantForm({
       title={applicant ? "Edit applicant" : "Register New Applicant"}
       sectionHeading="Personal Information"
       fieldsClassName="applicant-personal-fields"
-      beforeFields={
-        applicant?.nameNeedsReview ? (
-          <p className="legacy-name-note" role="note">
-            This applicant was registered with a single full-name field. Every
-            name word has been kept; please review the first, middle, and last
-            names before saving.
-          </p>
-        ) : undefined
-      }
       description={
         applicant
           ? `${applicant.id} · Update the applicant profile. Previous transactions remain linked to this Person ID.`

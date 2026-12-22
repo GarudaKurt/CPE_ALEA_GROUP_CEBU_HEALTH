@@ -321,8 +321,8 @@ export function DataTable<T>({
               <TableCell colSpan={columns.length}>
                 <div className="empty-state">
                   <Inbox />
-                  <strong>No matching records</strong>
-                  <p>Try another search or adjust your filters.</p>
+                  <strong>{globalFilter.trim() ? "No matching records" : "No records to display"}</strong>
+                  {globalFilter.trim() && <p>Try another search or adjust your filters.</p>}
                 </div>
               </TableCell>
             </TableRow>

@@ -157,26 +157,10 @@ export const databaseSchema = z.object({
   users: z.array(
     userSchema.extend({ id: z.string(), registeredAt: z.iso.datetime() }),
   ),
-  applicants: z.array(
-    applicantSchema
-      .extend({
-        // Preserve single-word legacy names until the user supplies a required last name.
-        firstName: z.string().trim().min(1).max(200),
-        lastName: z.string().trim().max(200),
-        nameNeedsReview: z.boolean().optional(),
-        id: z.string(),
-        email: email.optional(),
-        registeredAt: z.iso.datetime(),
-      })
-      .superRefine((person, ctx) => {
-        if (!person.lastName && !person.nameNeedsReview)
-          ctx.addIssue({
-            code: "custom",
-            path: ["lastName"],
-            message: "A last name is required.",
-          });
-      }),
-  ),
+  applicants: z.array(applicantSchema.extend({
+    id: z.string(),
+    registeredAt: z.iso.datetime(),
+  })),
   distributions: z.array(distributionSchema.safeExtend({ id: z.string() })),
   activities: z.array(
     z.object({

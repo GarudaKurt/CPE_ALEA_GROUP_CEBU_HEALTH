@@ -1,5 +1,4 @@
 "use client";
-import { historicalMedicines } from "@/lib/data/medicine-catalog";
 
 import { useMemo, useState } from "react";
 import { Plus, History, Boxes } from "lucide-react";
@@ -17,37 +16,12 @@ import {
 import { DetailSheet, FormSheet, type FormField } from "./form-sheet";
 import { RecordActions } from "./record-actions";
 import { medicineReceiptSchema, medicineSchema, stockSchema } from "@/lib/data/schemas";
-import { stockStatus } from "@/lib/data/operations";
+import { historicalMedicines, stockStatus } from "@/lib/data/selectors";
 import { dateTime, number } from "@/lib/format";
 import {
-  MEDICINE_TYPES,
   type Medicine,
   type InventoryActivity,
 } from "@/types/domain";
-
-const medicineFields: FormField[] = [
-  { name: "name", label: "Medicine name (include strength if known)", required: true },
-  {
-    name: "type",
-    label: "Medicine type",
-    type: "select",
-    options: MEDICINE_TYPES.map((value) => ({ value, label: value })),
-    required: true,
-  },
-  { name: "category", label: "Category", required: true },
-  {
-    name: "unit",
-    label: "Stock unit",
-    required: true,
-    hint: "For example: tablets, bottles, tubes, or vials.",
-  },
-  {
-    name: "lowStockThreshold",
-    label: "Low stock threshold",
-    type: "number",
-    required: true,
-  },
-];
 
 export function InventoryPage() {
   const { db, execute } = useData();
@@ -143,6 +117,29 @@ export function InventoryPage() {
     [],
   );
   if (!db) return null;
+  const medicineFields: FormField[] = [
+    { name: "name", label: "Medicine name (include strength if known)", required: true, readOnly: true },
+    {
+      name: "type",
+      label: "Medicine type",
+      type: "select",
+      options: db.medicineTypes.map((value) => ({ value, label: value })),
+      required: true,
+    },
+    { name: "category", label: "Category", required: true },
+    {
+      name: "unit",
+      label: "Stock unit",
+      required: true,
+      hint: "For example: tablets, bottles, tubes, or vials.",
+    },
+    {
+      name: "lowStockThreshold",
+      label: "Low stock threshold",
+      type: "number",
+      required: true,
+    },
+  ];
   const medicinesForHistory = historicalMedicines(db);
   const filtered = db.medicines.filter(
     (m) =>
@@ -264,7 +261,7 @@ export function InventoryPage() {
         <FormSheet
           title="Edit medicine"
           defaults={{ ...record }}
-          fields={medicineFields.map(field => field.name === "name" ? { ...field, readOnly: true } : field)}
+          fields={medicineFields}
           schema={medicineSchema}
           onSave={async values => execute({
             kind: "save-medicine", id: record.id, input: medicineSchema.parse(values),

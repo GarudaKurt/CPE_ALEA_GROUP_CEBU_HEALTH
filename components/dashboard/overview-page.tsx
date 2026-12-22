@@ -1,5 +1,4 @@
 "use client";
-import { historicalMedicines } from "@/lib/data/medicine-catalog";
 
 import Link from "next/link";
 import {
@@ -24,7 +23,7 @@ import {
 } from "@/components/ui/table";
 import { useData } from "./data-provider";
 import { PageHeading, StatusBadge } from "./shared";
-import { summary, stockStatus } from "@/lib/data/operations";
+import { historicalMedicines, summary, stockStatus } from "@/lib/data/selectors";
 import { dateTime, number } from "@/lib/format";
 
 export function OverviewPage() {
@@ -150,13 +149,13 @@ export function OverviewPage() {
               ))
             ) : (
               <p className="p-6 text-muted-foreground">
-                All medicines are above their stock thresholds.
+                {db.medicines.length ? "All medicines are above their stock thresholds." : "No inventory records yet."}
               </p>
             )}
           </div>
         </section>
       </div>
-      <section className="dashboard-card">
+      {db.permissions.health && <section className="dashboard-card">
         <div className="card-heading">
           <div>
             <h2>Recent inventory activity</h2>
@@ -182,6 +181,7 @@ export function OverviewPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
+            {!recent.length && <TableRow><TableCell colSpan={5}>No inventory activity recorded yet.</TableCell></TableRow>}
             {recent.map((row) => {
               const medicine = medicinesForHistory.find(
                 (m) => m.id === row.medicineId,
@@ -208,7 +208,7 @@ export function OverviewPage() {
             })}
           </TableBody>
         </Table>
-      </section>
+      </section>}
     </>
   );
 }

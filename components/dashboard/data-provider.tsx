@@ -55,6 +55,27 @@ export function DataProvider({ children }: { children: ReactNode }) {
     catch (cause) { const timer = setTimeout(() => setError((cause as Error).message), 0); return () => clearTimeout(timer); }
     let identity: string | null = null;
     let timer: ReturnType<typeof setTimeout>;
+    let checking = false;
+    let disposed = false;
+    const refreshIfChanged = async () => {
+      const previous = current.current;
+      // Keep the revision attached to an open editor until the draft is submitted.
+      const canRefresh = () => !disposed && !busy.current && !document.hidden
+        && !document.querySelector('[role="dialog"], [role="alertdialog"]');
+      if (!previous || checking || !canRefresh()) return;
+      checking = true;
+      try {
+        const { data: state, error } = await client
+          .from("workspace_revision").select("revision").eq("singleton", true).maybeSingle();
+        if (previous === current.current && canRefresh() && (error || state?.revision !== previous.revision)) {
+          await reload();
+        }
+      } finally { checking = false; }
+    };
+    const refresh = () => { void refreshIfChanged(); };
+    const interval = window.setInterval(refresh, 60000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
     const { data } = client.auth.onAuthStateChange((event, session) => {
       if (!session) {
         invalidateReads();
@@ -72,20 +93,28 @@ export function DataProvider({ children }: { children: ReactNode }) {
         timer = setTimeout(() => void reload(), 0);
       }
     });
-    return () => { invalidateReads(); clearTimeout(timer); data.subscription.unsubscribe(); };
+    return () => {
+      disposed = true;
+      invalidateReads();
+      clearTimeout(timer);
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+      data.subscription.unsubscribe();
+    };
   }, [reload]);
   const commit = async (command: Command) => {
     if (!current.current || busy.current) throw new Error("An update is in progress. Please retry.");
     busy.current = true;
     try {
-      const id = await writeCommand(command, current.current.revision);
+      const id = await writeCommand(command, current.current.revision).catch(async cause => {
+        // Reconcile an optimistic conflict or lost response before a manual retry.
+        await reload();
+        throw cause;
+      });
       await reload();
       if (!current.current) throw new Error("Saved. Refresh the workspace to see the updated records.");
       return id;
-    } catch (cause) {
-      // A conflicting write or lost response requires a fresh snapshot before retry.
-      await reload();
-      throw cause;
     } finally { busy.current = false; }
   };
   const execute = async (command: Command) => { await commit(command); };

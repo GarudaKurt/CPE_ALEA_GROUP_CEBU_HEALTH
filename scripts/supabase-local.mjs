@@ -47,10 +47,39 @@ await ok(client.auth.refreshSession());
 let db=await ok(client.rpc("workspace_snapshot"));
 assert.equal(db.permissions.health,true);
 assert.equal(db.medicineCatalog.length,12);
+assert.equal(db.barangays.length,80);
 const before=db.medicines.find(m=>m.id==="MED-0004").stock;
 await ok(client.rpc("workspace_command",{command:{kind:"receive-medicine",input:{medicineId:"MED-0004",quantity:3,lowStockThreshold:4}},expected_revision:db.revision}));
 db=await ok(client.rpc("workspace_snapshot"));
 assert.equal(db.medicines.find(m=>m.id==="MED-0004").stock,before+3);
+async function save(command) {
+  const id = await ok(client.rpc("workspace_command", {command, expected_revision:db.revision}));
+  db = await ok(client.rpc("workspace_snapshot"));
+  return id;
+}
+// Use the same authenticated HTTP endpoints as the forms. Scope test writes to the local project.
+const applicant = {
+  firstName:"Test", middleName:"", lastName:"Recipient " + randomUUID().slice(0,8),
+  contactNumber:"09" + Date.now().toString().slice(-9), birthdate:"1990-01-01",
+  gender:"Female", barangayId:"BRG-0025", address:"Integration test address",
+};
+const applicantId = await save({kind:"save-applicant",input:applicant});
+await save({kind:"save-applicant",id:applicantId,input:{...applicant,barangayId:"BRG-0080"}});
+assert.equal(db.applicants.find(row=>row.id===applicantId).barangayId,"BRG-0080");
+const supply = {applicantId,medicineId:"MED-0004",supplyNeeded:2,quantity:2,
+  distributedAt:new Date().toISOString(),consumedAt:null,notes:"Local integration test"};
+const distributionId = await save({kind:"save-distribution",input:supply});
+assert.equal(db.medicines.find(m=>m.id==="MED-0004").stock,before+1);
+await save({kind:"save-distribution",id:distributionId,input:{...supply,quantity:1,consumedAt:new Date().toISOString()}});
+assert.ok(db.distributions.find(d=>d.id===distributionId).consumedAt);
+assert.equal(db.medicines.find(m=>m.id==="MED-0004").stock,before+2);
+await save({kind:"delete-distribution",id:distributionId});
+assert.ok(!db.distributions.some(d=>d.id===distributionId));
+assert.equal(db.medicines.find(m=>m.id==="MED-0004").stock,before+3);
+await save({kind:"preferences",input:{...db.preferences,defaultPageSize:"20"}});
+assert.equal(db.preferences.defaultPageSize,"20");
+const denied = await client.rpc("workspace_command", {command:{kind:"delete-user",id:user.id},expected_revision:db.revision});
+assert.equal(denied.error?.code,"42501");
 await ok(client.auth.signOut());
 await ok(client.auth.resetPasswordForEmail(email,{redirectTo:"http://localhost:3000/reset-password"}));
 await ok(client.auth.exchangeCodeForSession(await emailCode("recovery")));
@@ -61,4 +90,4 @@ assert.ok((await client.auth.signInWithPassword({email,password})).error);
 await ok(client.auth.signInWithPassword({email,password:replacement}));
 await ok(client.auth.signOut());
 assert.ok((await client.rpc("workspace_snapshot")).error);
-console.log("Confirmed signup, approval, login, refresh, PostgREST stock receipt, email recovery and logout on local Supabase.");
+console.log("Verified Auth, stock receipts, applicant edits, distribution corrections and deletion, preferences and permission checks on local Supabase.");

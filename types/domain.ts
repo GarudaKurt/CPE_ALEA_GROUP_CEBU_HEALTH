@@ -28,7 +28,6 @@ export interface Medicine {
   updatedAt: string;
   outOfStockAt: string | null;
 }
-export type CatalogMedicine = Pick<Medicine, "id" | "name" | "type" | "unit" | "category">;
 export const GENDERS = [
   "Female",
   "Male",
@@ -41,9 +40,6 @@ export interface Applicant {
   firstName: string;
   middleName?: string;
   lastName: string;
-  /** Older free-text names may need their split reviewed on the next edit. */
-  nameNeedsReview?: boolean;
-  email?: string;
   contactNumber: string;
   birthdate: string;
   gender: Gender;
@@ -90,20 +86,6 @@ export interface Preferences {
   compactRows: boolean;
 }
 export const DATABASE_VERSION = 5;
-export interface MockDatabase {
-  version: typeof DATABASE_VERSION;
-  medicineCatalog: CatalogMedicine[];
-  revision: number;
-  medicines: Medicine[];
-  archivedMedicines: Medicine[];
-  distributions: Distribution[];
-  applicants: Applicant[];
-  users: RegisteredUser[];
-  activities: InventoryActivity[];
-  barangays: Barangay[];
-  medicineTypes: MedicineType[];
-  preferences: Preferences;
-}
 export type MedicineInput = Pick<
   Medicine,
   "name" | "type" | "category" | "unit" | "lowStockThreshold"

@@ -29,21 +29,6 @@
   --font-sans: Arial, Helvetica, sans-serif;
 }
 
-.demo-entry {
-  margin: 20px 0 0;
-  text-align: center;
-}
-.demo-entry a {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #587764;
-  font-size: 12px;
-  text-underline-offset: 3px;
-}
-.demo-entry a:hover {
-  text-decoration: underline;
-}
 .dashboard-app {
   min-height: 100svh;
   background: #fff;
@@ -841,7 +826,7 @@
   overflow-wrap: anywhere;
   text-align: right;
 }
-.demo-data-details {
+.department-data-details {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2171,19 +2156,9 @@ select {
   align-items: stretch;
 }
 .applicant-personal-fields > .dashboard-field,
-.applicant-personal-fields > .legacy-name-note,
 .applicant-personal-fields > legend {
   width: 100%;
 }
 .applicant-personal-fields > legend {
   float: none;
-}
-.legacy-name-note {
-  border: 1px solid #e6ddbd;
-  border-radius: 8px;
-  background: #faf7ed;
-  padding: 12px;
-  color: #806d3a;
-  font-size: 12px;
-  line-height: 1.7;
 }

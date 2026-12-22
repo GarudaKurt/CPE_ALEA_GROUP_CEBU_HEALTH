@@ -90,8 +90,8 @@ export function DistributionWorkflow({
             : {
                 applicantId: "",
                 medicineId: "",
-                supplyNeeded: 10,
-                quantity: 10,
+                supplyNeeded: "",
+                quantity: "",
                 distributedAt: startedAt,
                 consumedAt: null,
                 notes: "",

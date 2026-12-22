@@ -1,7 +1,5 @@
 "use client";
 
-import { medicineCatalog } from "@/data/medicine-catalog";
-
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase, rememberLogin } from "@/lib/supabase/client";
@@ -129,7 +127,6 @@ function EmailField({
 }
 
 function PreviewPanel() {
-  const rows = medicineCatalog.slice(0, 3);
   return (
     <div className="preview-window" aria-label="Decorative inventory dashboard preview">
       <div className="preview-window__bar">
@@ -142,17 +139,12 @@ function PreviewPanel() {
           <span className="preview-avatar">CH</span>
         </div>
         <div className="stat-grid">
-          <div className="stat-card"><span className="stat-card__icon stat-card__icon--sage"><CrossIcon width="17" height="17" /></span><span className="stat-card__label">Medicines</span><strong>{medicineCatalog.length}</strong><span className="stat-card__caption">Listed in the catalog</span></div>
-          <div className="stat-card"><span className="stat-card__icon stat-card__icon--gold"><CheckIcon width="17" height="17" /></span><span className="stat-card__label">Strength listed</span><strong>{medicineCatalog.filter(m => /\d+ mg$/.test(m.name)).length}</strong><span className="stat-card__caption">Medicines with confirmed strength</span></div>
+          <div className="stat-card"><span className="stat-card__icon stat-card__icon--sage"><CrossIcon width="17" height="17" /></span><span className="stat-card__label">Medicine inventory</span><span className="stat-card__caption">Review stock and record supplies.</span></div>
+          <div className="stat-card"><span className="stat-card__icon stat-card__icon--gold"><CheckIcon width="17" height="17" /></span><span className="stat-card__label">Medicine distribution</span><span className="stat-card__caption">Track supplies issued to applicants.</span></div>
         </div>
         <div className="preview-table-head"><strong>Medicine catalog</strong></div>
         <div className="preview-table">
-          {rows.map((row) => (
-            <div className="preview-row" key={row.id}>
-              <span className="preview-row__avatar">{row.name.slice(0, 2).toUpperCase()}</span>
-              <div className="preview-row__name"><strong>{row.name}</strong><span>{row.id}</span></div>
-            </div>
-          ))}
+          <div className="preview-row"><LockIcon width="17" height="17" /><span>Sign in with an approved department account to view records.</span></div>
         </div>
         <div className="preview-footer"><ShieldCheckIcon width="16" height="16" /> Secure city health operations <span>·</span> Cebu City, Philippines</div>
       </div>
