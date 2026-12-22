@@ -46,6 +46,7 @@ export interface FormField {
     | "checkbox";
   required?: boolean;
   options?: { value: string; label: string }[];
+  selectionDefaults?: (value: string) => Record<string, string | number>;
   hint?: string;
   disabled?: boolean;
   min?: string;
@@ -223,7 +224,11 @@ export function FormSheet({
                             <Select
                               name={controlled.name}
                               value={String(controlled.value ?? "")}
-                              onValueChange={controlled.onChange}
+                              onValueChange={value => {
+                                controlled.onChange(value);
+                                for (const [name, dependent] of Object.entries(field.selectionDefaults?.(value) ?? {}))
+                                  setValue(name, dependent, { shouldValidate: true });
+                              }}
                               disabled={field.disabled}
                             >
                               <SelectTrigger

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { DataProvider, useData } from "./data-provider";
+import { DATABASE_VERSION } from "@/types/domain";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -225,7 +226,7 @@ function Workspace({ children }: { children: ReactNode }) {
 }
 export function DashboardShell({ children }: { children: ReactNode }) {
   return (
-    <DataProvider>
+    <DataProvider key={DATABASE_VERSION}>
       <Workspace>{children}</Workspace>
     </DataProvider>
   );

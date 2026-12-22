@@ -1,4 +1,5 @@
 import {
+  DATABASE_VERSION,
   MEDICINE_TYPES,
   type MockDatabase,
 } from "../../types/domain";
@@ -74,7 +75,7 @@ export function createMockDatabase(now = new Date().toISOString()): MockDatabase
     registeredAt: date(i % 20),
   }));
   return {
-    version: 4,
+    version: DATABASE_VERSION,
     revision: 0,
     ...reconcileMedicines([], now),
     distributions: [],

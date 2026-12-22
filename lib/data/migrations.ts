@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { mockApplicantProfile } from "../../data/mock/applicant-profile";
 import { splitLegacyApplicantName } from "../applicant-name";
-import { reconcileMedicines } from "./medicine-catalog";
-import { MEDICINE_TYPES } from "../../types/domain";
+import { reconcileMedicines, resolveCatalog } from "./medicine-catalog";
+import { DATABASE_VERSION, MEDICINE_TYPES } from "../../types/domain";
+import { databaseSchema } from "./schemas";
 import { validateDatabase } from "./operations";
 
 const oldPerson = z
@@ -65,14 +66,25 @@ function upgradeApplicants(value: unknown, version: number) {
 }
 
 export function migrateDatabase(value: unknown, now = new Date().toISOString()) {
-  const { version } = z.object({ version: z.number() }).parse(value);
-  if (version === 4) return validateDatabase(value);
+  const { version, medicineCatalog } = z.object({
+    version: z.number(),
+    medicineCatalog: z.unknown().optional(),
+  }).parse(value);
+  if (version === DATABASE_VERSION && medicineCatalog != null) return validateDatabase(value);
+  if (version === 4 || version === DATABASE_VERSION) {
+    const old = legacyBase.parse(value);
+    const { medicines, archivedMedicines } = databaseSchema.pick({ medicines: true, archivedMedicines: true }).parse(old);
+    return validateDatabase({
+      ...old, version: DATABASE_VERSION, medicineCatalog: resolveCatalog(medicines, archivedMedicines),
+      revision: old.revision + 1,
+    });
+  }
   const legacy = upgradeApplicants(value, version);
-  const db = validateDatabase({ ...legacy, version: 4, archivedMedicines: [] });
-  return {
-    ...db,
-    ...reconcileMedicines(db.medicines, now),
+  const { medicines } = databaseSchema.pick({ medicines: true }).parse(legacy);
+  return validateDatabase({
+    ...legacy, version: DATABASE_VERSION,
+    ...reconcileMedicines(medicines, now),
     medicineTypes: [...MEDICINE_TYPES],
-    revision: db.revision + 1,
-  };
+    revision: legacy.revision + 1,
+  });
 }

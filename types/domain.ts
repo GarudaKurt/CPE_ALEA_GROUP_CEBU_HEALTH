@@ -89,8 +89,10 @@ export interface Preferences {
   defaultPageSize: "10" | "20" | "30" | "50" | "all";
   compactRows: boolean;
 }
+export const DATABASE_VERSION = 5;
 export interface MockDatabase {
-  version: 4;
+  version: typeof DATABASE_VERSION;
+  medicineCatalog: CatalogMedicine[];
   revision: number;
   medicines: Medicine[];
   archivedMedicines: Medicine[];
@@ -123,7 +125,8 @@ export type UserInput = Pick<
 >;
 export type DistributionInput = Omit<Distribution, "id">;
 export type Command =
-  | { kind: "save-medicine"; id?: string; input: MedicineInput }
+  | { kind: "receive-medicine"; input: { medicineId: string; quantity: number; lowStockThreshold: number } }
+  | { kind: "save-medicine"; id: string; input: MedicineInput }
   | { kind: "stock"; id: string; delta: number; note: string }
   | { kind: "delete-medicine"; id: string }
   | { kind: "save-applicant"; id?: string; input: ApplicantInput }

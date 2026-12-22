@@ -16,7 +16,7 @@ import {
 } from "./shared";
 import { DetailSheet, FormSheet, type FormField } from "./form-sheet";
 import { RecordActions } from "./record-actions";
-import { medicineSchema, stockSchema } from "@/lib/data/schemas";
+import { medicineReceiptSchema, medicineSchema, stockSchema } from "@/lib/data/schemas";
 import { stockStatus } from "@/lib/data/operations";
 import { dateTime, number } from "@/lib/format";
 import {
@@ -41,7 +41,6 @@ const medicineFields: FormField[] = [
     required: true,
     hint: "For example: tablets, bottles, tubes, or vials.",
   },
-  { name: "stock", label: "Opening stock", type: "number", required: true },
   {
     name: "lowStockThreshold",
     label: "Low stock threshold",
@@ -226,34 +225,49 @@ export function InventoryPage() {
           }
         />
       )}
-      {editor && (editor.mode === "add" || editor.mode === "edit") && (
+      {editor?.mode === "add" && (
         <FormSheet
-          title={record ? "Edit medicine" : "Add medicine"}
-          defaults={
-            record
-              ? { ...record }
-              : {
-                  name: "",
-                  type: "Tablet",
-                  category: "Oral medicines",
-                  unit: "tablets",
-                  stock: 0,
-                  lowStockThreshold: 50,
-                }
-          }
-          fields={
-            record
-              ? medicineFields.filter((f) => f.name !== "stock")
-              : medicineFields
-          }
+          title="Add medicine"
+          description="Select a catalog medicine and enter the quantity received."
+          defaults={{ medicineId: "", quantity: "", lowStockThreshold: 50 }}
+          fields={[
+            {
+              name: "medicineId", label: "Medicine", type: "select", required: true,
+              options: db.medicineCatalog.map(m => ({ value: m.id, label: m.name })),
+              selectionDefaults: id => {
+                const medicine = db.medicineCatalog.find(m => m.id === id)!;
+                const inventory = db.medicines.find(m => m.id === id);
+                return {
+                  type: medicine.type, category: medicine.category, unit: medicine.unit,
+                  lowStockThreshold: inventory?.lowStockThreshold ?? 50,
+                };
+              },
+            },
+            { name: "type", label: "Medicine type", disabled: true },
+            { name: "category", label: "Category", disabled: true },
+            { name: "unit", label: "Stock unit", disabled: true },
+            { name: "quantity", label: "Quantity to add", type: "number", required: true },
+            { name: "lowStockThreshold", label: "Low stock threshold", type: "number", required: true },
+          ]}
+          schema={medicineReceiptSchema.strip().refine(
+            input => db.medicineCatalog.some(m => m.id === input.medicineId),
+            { path: ["medicineId"], message: "Select a medicine from the catalog." },
+          )}
+          submitLabel="Add stock"
+          successMessage="Stock added"
+          onSave={async values => execute({ kind: "receive-medicine", input: medicineReceiptSchema.parse(values) })}
+          onClose={() => setEditor(null)}
+        />
+      )}
+      {editor?.mode === "edit" && record && (
+        <FormSheet
+          title="Edit medicine"
+          defaults={{ ...record }}
+          fields={medicineFields}
           schema={medicineSchema}
-          onSave={async (values) =>
-            execute({
-              kind: "save-medicine",
-              id: record?.id,
-              input: medicineSchema.parse(values),
-            })
-          }
+          onSave={async values => execute({
+            kind: "save-medicine", id: record.id, input: medicineSchema.parse(values),
+          })}
           onClose={() => setEditor(null)}
         />
       )}

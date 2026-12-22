@@ -3,14 +3,16 @@ import {
   databaseSchema,
   distributionSchema,
   medicineSchema,
+  medicineReceiptSchema,
   preferencesSchema,
   applicantSchema,
   stockSchema,
   userSchema,
 } from "./schemas";
-import { historicalMedicines, medicineNameKey } from "./medicine-catalog";
+import { historicalMedicines, medicineNameKey, resolveCatalog } from "./medicine-catalog";
 import { normalizeApplicantSearch } from "./applicants";
 import { applicantFullName } from "../applicant-name";
+import { medicineCatalog } from "../../data/medicine-catalog";
 
 export function stockStatus(stock: number, threshold: number): StockStatus {
   return stock === 0
@@ -75,6 +77,27 @@ export function applyCommand(
     });
   }
   switch (command.kind) {
+    case "receive-medicine": {
+      const input = medicineReceiptSchema.parse(command.input);
+      const entry = db.medicineCatalog.find(m => m.id === input.medicineId);
+      if (!entry) throw new Error("Select a medicine from the catalog.");
+      const existing = db.medicines.find(m => m.id === entry.id);
+      if (!existing) {
+        if (historicalMedicines(db).some(m => m.id === entry.id) ||
+            db.medicines.some(m => medicineNameKey(m.name) === medicineNameKey(entry.name)))
+          throw new Error("The catalog conflicts with an inventory record. Review the medicine before adding stock.");
+        db.medicines.push({
+          ...entry, stock: 0, lowStockThreshold: input.lowStockThreshold,
+          addedAt: now, updatedAt: now, outOfStockAt: null,
+        });
+      } else {
+        if (medicineNameKey(existing.name) !== medicineNameKey(entry.name))
+          throw new Error("The selected medicine has changed. Reload before adding stock.");
+        existing.lowStockThreshold = input.lowStockThreshold;
+      }
+      changeStock(entry.id, input.quantity, existing ? "Stock adjustment" : "Opening stock", "Stock received");
+      break;
+    }
     case "save-medicine": {
       const input = medicineSchema.parse(command.input);
       if (
@@ -86,33 +109,13 @@ export function applyCommand(
         )
       )
         throw new Error("This medicine and type already exist.");
-      if (command.id) {
-        const medicine = requireRecord(db.medicines, command.id);
-        Object.assign(medicine, {
-          name: input.name,
-          type: input.type,
-          category: input.category,
-          unit: input.unit,
-          lowStockThreshold: input.lowStockThreshold,
-        });
-        changeStock(
-          medicine.id,
-          0,
-          "Medicine updated",
-          "Medicine details edited",
-        );
-      } else {
-        const id = nextId("MED");
-        db.medicines.push({
-          ...input,
-          stock: 0,
-          id,
-          addedAt: now,
-          updatedAt: now,
-          outOfStockAt: null,
-        });
-        changeStock(id, input.stock, "Opening stock", "Medicine registered");
-      }
+      const medicine = requireRecord(db.medicines, command.id);
+      Object.assign(medicine, {
+        name: input.name, type: input.type, category: input.category,
+        unit: input.unit, lowStockThreshold: input.lowStockThreshold,
+      });
+      db.medicineCatalog = resolveCatalog(db.medicines, db.archivedMedicines, db.medicineCatalog);
+      changeStock(medicine.id, 0, "Medicine updated", "Medicine details edited");
       break;
     }
     case "stock": {
@@ -223,8 +226,12 @@ export function applyCommand(
 export function validateDatabase(value: unknown): MockDatabase {
   const db = databaseSchema.parse(value);
   const medicines = historicalMedicines(db);
+  const names = new Set(db.medicineCatalog.map(entry => entry.name));
+  if (db.medicineCatalog.length !== medicineCatalog.length || medicineCatalog.some(m => !names.has(m.name)))
+    throw new Error("Saved medicine catalog does not match the approved list.");
   for (const rows of [
     medicines,
+    db.medicineCatalog,
     db.distributions,
     db.applicants,
     db.users,

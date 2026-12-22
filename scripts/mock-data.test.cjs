@@ -235,6 +235,89 @@ test("catalog migration preserves matching IDs, resolves collisions and keeps hi
   assert.throws(() => applyCommand(upgraded, { kind: "save-medicine", input: { ...manuallyAdded, name: "LOSARTAN  100 mg" } }), /already/);
 });
 
+test("stock receipts use the persisted catalog ID, preserve metadata and recreate deleted inventory once", () => {
+  const db = stockedFixture();
+  const item = db.medicines[0];
+  const input = { medicineId: item.id, quantity: 7, lowStockThreshold: 15 };
+  const receive = (source, fields = input) => applyCommand(source, { kind: "receive-medicine", input: fields });
+  const received = receive(db);
+  assert.equal(received.medicines.length, db.medicines.length);
+  assert.deepEqual(received.medicines[0], {
+    ...item, stock: item.stock + 7, updatedAt: received.activities.at(-1).occurredAt, lowStockThreshold: 15,
+  });
+  assert.equal(received.activities.at(-1).medicineId, item.id);
+  assert.equal(received.activities.at(-1).delta, 7);
+  validateDatabase(received);
+  const deleted = applyCommand(received, { kind: "delete-medicine", id: item.id });
+  const reopened = validateDatabase(JSON.parse(JSON.stringify(deleted)));
+  const restored = receive(reopened);
+  assert.equal(restored.activities.at(-1).action, "Opening stock");
+  assert.equal(restored.medicines.find(m => m.id === item.id).stock, 7);
+  const second = validateDatabase(receive(restored));
+  assert.equal(second.medicines.filter(m => m.id === item.id).length, 1);
+  assert.equal(second.medicines.find(m => m.id === item.id).stock, 14);
+  for (const patch of [
+    { medicineId: "" }, { medicineId: "MED-not-listed" }, { quantity: 0 }, { quantity: -1 },
+    { quantity: 1.5 }, { quantity: 10000000 }, { lowStockThreshold: 0 }, { name: "Custom product" },
+  ]) assert.throws(() => receive(db, { ...input, ...patch }));
+  assert.equal(db.medicines[0].stock, item.stock);
+});
+
+test("loading a current workspace missing its catalog repairs storage once and supports a stock receipt", async () => {
+  const saved = stockedFixture();
+  delete saved.medicineCatalog;
+  let raw = JSON.stringify(saved);
+  let writes = 0;
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: () => raw,
+    setItem: (_, value) => { raw = value; writes++; },
+  } });
+  try {
+    const repo = new LocalRepository();
+    const repaired = await repo.load();
+    assert.equal(repaired.medicineCatalog.length, 12);
+    assert.deepEqual(JSON.parse(raw), repaired);
+    assert.deepEqual(repaired.medicines, saved.medicines);
+    assert.deepEqual(repaired.distributions, saved.distributions);
+    assert.deepEqual(repaired.activities, saved.activities);
+    assert.equal(repaired.revision, saved.revision + 1);
+    assert.deepEqual(await repo.load(), repaired);
+    assert.equal(writes, 1);
+    const medicineId = repaired.medicineCatalog[0].id;
+    const next = applyCommand(repaired, { kind: "receive-medicine", input: {
+      medicineId, quantity: 3, lowStockThreshold: 50,
+    } });
+    await repo.save(next, repaired.revision);
+    assert.deepEqual(await repo.load(), next);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, "localStorage", previous);
+    else delete globalThis.localStorage;
+  }
+});
+
+test("version four populates the dropdown from saved identities and keeps missing inventory absent", () => {
+  const old = stockedFixture();
+  old.version = 4;
+  delete old.medicineCatalog;
+  const item = old.medicines.find(m => m.name === "Multi Vita");
+  item.id = "MED-legacy-vitamins";
+  const removed = old.medicines.find(m => m.name === "Metformin Hydrochloride");
+  old.medicines = old.medicines.filter(m => m !== removed);
+  old.archivedMedicines.push({ ...removed, name: "Old formulation" });
+  const db = migrateDatabase(old);
+  assert.deepEqual(db.medicines, old.medicines);
+  assert.deepEqual(db.distributions, old.distributions);
+  assert.deepEqual(db.activities, old.activities);
+  assert.equal(db.medicineCatalog.find(m => m.name === "Multi Vita").id, item.id);
+  const choice = db.medicineCatalog.find(m => m.name === "Metformin Hydrochloride");
+  assert.notEqual(choice.id, removed.id);
+  assert.throws(() => applyCommand(db, { kind: "receive-medicine", input: {
+    medicineId: removed.id, quantity: 1, lowStockThreshold: 5,
+  } }));
+  assert.deepEqual(migrateDatabase(db), db);
+});
+
 test("stock transitions, audit balance, metadata, duplicate user protection and deletion", () => {
   const db = stockedFixture();
   const medicine = db.medicines[1];
@@ -420,7 +503,7 @@ test("legacy recipient data migrates once while preserving identities, saved edi
   };
   delete legacy.applicants;
   const migrated = migrateDatabase(legacy);
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.equal(migrated.revision, 18);
   assert.deepEqual(
     migrated.applicants.map((p) => p.id),
@@ -441,7 +524,7 @@ test("legacy recipient data migrates once while preserving identities, saved edi
   });
   const repository = new LocalRepository();
   assert.deepEqual(await repository.load(), migrated);
-  assert.equal(JSON.parse(memory.get(STORAGE_KEY)).version, 4);
+  assert.equal(JSON.parse(memory.get(STORAGE_KEY)).version, 5);
   assert.deepEqual(await repository.load(), migrated);
 });
 
@@ -539,7 +622,7 @@ test("version 2 names migrate without dropping compound names, single names, IDs
     }),
   };
   const migrated = migrateDatabase(legacy);
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.equal(migrated.revision, 8);
   assert.equal(
     applicantFullName(migrated.applicants[0]),
@@ -577,7 +660,7 @@ test("version 2 names migrate without dropping compound names, single names, IDs
   });
   const repository = new LocalRepository();
   assert.deepEqual(await repository.load(), migrated);
-  assert.equal(JSON.parse(memory.get(STORAGE_KEY)).version, 4);
+  assert.equal(JSON.parse(memory.get(STORAGE_KEY)).version, 5);
   assert.deepEqual(await repository.load(), migrated);
 });
 

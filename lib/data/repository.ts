@@ -19,7 +19,7 @@ export class LocalRepository implements DataRepository {
       // Earlier demo directories omitted Quiot, which appears on the paper form.
       const missingQuiot = !loaded.barangays.some(b => b.name.toLowerCase() === "quiot");
       if (missingQuiot) loaded.barangays.push({ id: "BRG-QUIOT", name: "Quiot" });
-      if (missingQuiot || saved.version !== loaded.version) {
+      if (missingQuiot || saved.revision !== loaded.revision) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(loaded));
       }
       return loaded;

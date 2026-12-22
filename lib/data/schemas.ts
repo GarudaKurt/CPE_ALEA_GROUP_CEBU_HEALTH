@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GENDERS, MEDICINE_TYPES, USER_ROLES } from "../../types/domain";
+import { DATABASE_VERSION, GENDERS, MEDICINE_TYPES, USER_ROLES } from "../../types/domain";
 import { dateKey } from "../format";
 
 const fullName = z.string().trim().min(2, "Enter a full name.").max(100);
@@ -23,6 +23,11 @@ export const medicineSchema = z.object({
     .int("Use whole units.")
     .min(1, "The threshold must be at least one unit.")
     .max(1000000),
+});
+export const medicineReceiptSchema = z.strictObject({
+  medicineId: z.string().min(1, "Select a medicine."),
+  quantity: medicineSchema.shape.stock.min(1, "Enter at least one unit to add."),
+  lowStockThreshold: medicineSchema.shape.lowStockThreshold,
 });
 export const userSchema = z.object({
   fullName,
@@ -144,7 +149,8 @@ const storedMedicine = medicineSchema.extend({
   outOfStockAt: z.iso.datetime().nullable(),
 });
 export const databaseSchema = z.object({
-  version: z.literal(4),
+  version: z.literal(DATABASE_VERSION),
+  medicineCatalog: z.array(storedMedicine.pick({ id: true, name: true, type: true, category: true, unit: true })),
   revision: z.number().int().nonnegative(),
   medicines: z.array(storedMedicine),
   archivedMedicines: z.array(storedMedicine),
