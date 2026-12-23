@@ -1,6 +1,6 @@
 # Cebu City Health Department workspace
 
-Next.js department inventory and applicant management backed by Supabase Auth and PostgreSQL. Configure the database, Auth redirect URLs and public environment variables before opening the dashboard.
+Next.js department inventory and applicant management backed by Supabase Auth and PostgreSQL. Configure the database, Auth redirect URLs and environment variables before opening the dashboard. Staff registration uses server-only `REGISTRATION_SECRET_KEY` and `SUPABASE_SECRET_KEY`. The staff endpoint creates confirmed accounts after checking the department key. Staff sign in immediately using email and password.
 
 See [Supabase setup, SQL reference and release checklist](docs/SUPABASE_SQL.md). Run `npm ci` and `npm run dev` after configuring the project. Run `npm run test:db` for the PostgreSQL integration suite. Browser data from earlier demonstrations stays on its original workstation.
 

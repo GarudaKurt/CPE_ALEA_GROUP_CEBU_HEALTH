@@ -6,5 +6,5 @@
   "studio": { "enabled": false },
   "local_smtp": { "port": 15424 },
   "analytics": { "enabled": false },
-  "auth": { "site_url": "http://localhost:3000", "additional_redirect_urls": ["http://localhost:3000/login", "http://localhost:3000/reset-password"], "minimum_password_length": 8, "email": { "enable_confirmations": true } }
+  "auth": { "site_url": "http://localhost:3000", "additional_redirect_urls": ["http://localhost:3000/login", "http://localhost:3000/reset-password"], "minimum_password_length": 8, "email": { "enable_confirmations": false } }
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase, rememberLogin } from "@/lib/supabase/client";
+import { USER_ROLES } from "@/types/domain";
 import { useEffect, useState, type FormEvent } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -24,12 +25,6 @@ import {
 
 type AuthMode = "login" | "create-account";
 type FormErrors = Record<string, string>;
-type Role = "health-worker" | "city-worker";
-
-const roleLabels: Record<Role, string> = {
-  "health-worker": "City Health Worker",
-  "city-worker": "Cebu City Worker",
-};
 
 function Brand() {
   return (
@@ -73,7 +68,7 @@ function PasswordField({
           onChange={(event) => onChange(event.target.value)}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-error` : undefined}
-          placeholder={label === "Password" ? "Enter your password" : "At least 8 characters"}
+          placeholder={id === "secretKey" ? "Enter the registration key" : label === "Password" ? "Enter your password" : "At least 8 characters"}
           required
         />
         <Button
@@ -144,7 +139,7 @@ function PreviewPanel() {
         </div>
         <div className="preview-table-head"><strong>Medicine catalog</strong></div>
         <div className="preview-table">
-          <div className="preview-row"><LockIcon width="17" height="17" /><span>Sign in with an approved department account to view records.</span></div>
+          <div className="preview-row"><LockIcon width="17" height="17" /><span>Sign in with your department account to view records.</span></div>
         </div>
         <div className="preview-footer"><ShieldCheckIcon width="16" height="16" /> Secure city health operations <span>·</span> Cebu City, Philippines</div>
       </div>
@@ -173,7 +168,8 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [role, setRole] = useState<Role | "">("");
+  const [secretKey, setSecretKey] = useState("");
+  const [role, setRole] = useState("");
   const [rememberMe, setRememberMe] = useState(true);
   const [errors, setErrors] = useState<FormErrors>({});
   const [message, setMessage] = useState("");
@@ -193,6 +189,7 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
     if (password.length < 8) next.password = "Use at least 8 characters.";
     if (!isLogin && confirmPassword !== password) next.confirmPassword = "Passwords do not match.";
     if (!isLogin && !role) next.role = "Choose your role to continue.";
+    if (!isLogin && !secretKey) next.secretKey = "Enter the registration key.";
     setErrors(next);
     return Object.keys(next).length === 0;
   }
@@ -206,15 +203,29 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
       rememberLogin(isLogin ? rememberMe : true);
       if (isLogin) {
         const { error } = await supabase().auth.signInWithPassword({ email: email.trim(), password });
+        if (error?.code === "email_not_confirmed") {
+          setMessage("This account is awaiting email confirmation. Open your original confirmation email, then sign in. If the link has expired, contact your administrator.");
+          return;
+        }
         if (error) throw error;
         router.replace("/dashboard");
       } else {
-        const { error } = await supabase().auth.signUp({ email: email.trim(), password, options: {
-          data: { fullName: fullName.trim(), role: roleLabels[role as Role] },
-          emailRedirectTo: window.location.origin + "/login",
-        } });
-        if (error) throw error;
-        setMessage("Check your email for a confirmation link. A department administrator can approve your workspace access.");
+        const response = await fetch("/api/register", {
+          method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+          body: JSON.stringify({ email: email.trim(), password, fullName: fullName.trim(), role, secretKey }),
+        });
+        const registration = await response.json();
+        if (response.status === 403 && registration.code === "invalid_registration_key") {
+          setErrors({ secretKey: "Invalid secret key. Please try again." });
+          return;
+        }
+        if (!response.ok) throw new Error(registration.error || "Registration failed. Please try again.");
+        setSecretKey("");
+        const { data, error } = await supabase().auth.signInWithPassword({ email: email.trim(), password });
+        if (error || !data.session) throw new Error("Your account was created. Open Sign in and enter your email and password to continue.");
+        setPassword("");
+        setConfirmPassword("");
+        router.replace("/dashboard");
       }
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Authentication failed. Please retry.");
@@ -269,15 +280,16 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
               {!isLogin && (
                 <>
                   <PasswordField id="confirmPassword" label="Confirm password" value={confirmPassword} onChange={setConfirmPassword} error={errors.confirmPassword} autoComplete="new-password" />
+                  <PasswordField id="secretKey" label="Secret Key" value={secretKey} onChange={setSecretKey} error={errors.secretKey} autoComplete="off" />
                   <div className="field">
                     <Label className="field__label" htmlFor="role">Your role</Label>
-                    <Select name="role" value={role} onValueChange={(value) => setRole(value as Role)} required>
+                    <Select name="role" value={role} onValueChange={setRole} required>
                       <SelectTrigger id="role" className="role-select" aria-invalid={Boolean(errors.role)} aria-describedby={errors.role ? "role-error" : undefined}>
                         <ShieldCheckIcon className="shrink-0" width="19" height="19" />
                         <SelectValue placeholder="Select your department role" />
                       </SelectTrigger>
                       <SelectContent>
-                        {Object.entries(roleLabels).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+                        {USER_ROLES.map(value => <SelectItem key={value} value={value}>{value}</SelectItem>)}
                       </SelectContent>
                     </Select>
                     {errors.role && <p className="field__error" id="role-error">{errors.role}</p>}
@@ -305,7 +317,6 @@ export function AuthScreen({ mode }: { mode: AuthMode }) {
               {isLogin ? "New to the department?" : "Already have an account?"}{" "}
               <Link href={isLogin ? "/create-account" : "/login"}>{isLogin ? "Create an account" : "Sign in"}</Link>
             </p>
-            {!isLogin && <p className="access-note"><ShieldCheckIcon width="15" height="15" /> Account access may require department verification.</p>}
           </div>
         </div>
       </section>

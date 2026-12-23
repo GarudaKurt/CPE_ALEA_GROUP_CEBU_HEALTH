@@ -18,7 +18,7 @@ function normalizeTimestamps(value: unknown): unknown {
 export async function readWorkspace(): Promise<Workspace> {
   const { data, error } = await supabase().rpc("workspace_snapshot");
   if (error) throw new Error(error.message);
-  if (!data) throw new Error("Your account requires approval from a department administrator.");
+  if (!data) throw new Error("Your account does not have active department access.");
   return snapshot.parse(normalizeTimestamps(data));
 }
 

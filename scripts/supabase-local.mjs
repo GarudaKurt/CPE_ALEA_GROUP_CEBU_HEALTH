@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
 
 // Deliberately binds this test to the disposable CLI project and its local mail catcher.
@@ -27,23 +26,53 @@ async function emailCode(kind) {
       assert.ok(["localhost","127.0.0.1"].includes(link.hostname));
       const response=await fetch(link,{redirect:"manual"});
       const redirect=new URL(response.headers.get("location"));
-      assert.ok(redirect.searchParams.get("code"),"Expected a PKCE confirmation code");
+      assert.ok(redirect.searchParams.get("code"),"Expected a PKCE recovery code");
       return redirect.searchParams.get("code");
     }
     await new Promise(r=>setTimeout(r,250));
   }
-  throw Error("Local confirmation email timed out");
+  throw Error("Local recovery email timed out");
 }
-await ok(client.auth.signUp({email,password,options:{data:{fullName:"Local Test Operator",role:"City Health Worker"}}}));
-await ok(client.auth.exchangeCodeForSession(await emailCode("signup")));
-assert.equal(await ok(client.rpc("workspace_snapshot")),null);
+const signup = createClient(api,key,{auth:{flowType:"implicit",storageKey:"local-signup",persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+const registrationSecret = process.env.LOCAL_TEST_REGISTRATION_KEY;
+if (!registrationSecret) throw Error("Set LOCAL_TEST_REGISTRATION_KEY for the disposable local app.");
+const endpoint = (process.env.LOCAL_TEST_APP_PORT ? "http://127.0.0.1:" + Number(process.env.LOCAL_TEST_APP_PORT) : "http://127.0.0.1:3000") + "/api/register";
+async function register(secretKey, role = "City Health Worker", address = email) {
+  return fetch(endpoint,{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({email:address,fullName:"Local Test Operator",role,password,secretKey})});
+}
+assert.equal((await register(randomUUID())).status,403);
+assert.ok((await signup.auth.signUp({email,password})).error);
+const created = await register(registrationSecret);
+assert.equal(created.status,201);
+assert.deepEqual(await created.json(),{created:true});
+async function verifyRole(expected) {
+  const {user} = await ok(client.auth.getUser());
+  assert.equal(user.app_metadata.registration_role,expected);
+  const profile = await ok(client.from("personnel").select("role").eq("auth_id",user.id).single());
+  assert.equal(profile.role,expected);
+  assert.equal((await ok(client.rpc("workspace_snapshot"))).permissions.health,expected==="City Health Worker");
+}
+const cityEmail = "city-" + randomUUID() + "@example.test";
+assert.equal((await register(registrationSecret,"Cebu City Worker",cityEmail)).status,201);
+for (let login=0;login<2;login++) {
+  await ok(client.auth.signInWithPassword({email:cityEmail,password}));
+  await verifyRole("Cebu City Worker");
+  await ok(client.auth.signOut());
+}
+const {session} = await ok(client.auth.signInWithPassword({email,password}));
+await verifyRole("City Health Worker");
+assert.ok(session, "Newly registered staff can sign in immediately.");
 const user=(await ok(client.auth.getUser())).user;
 assert.match(user.id,/^[a-f0-9-]{36}$/);
-execFileSync("docker",["exec","supabase_db_cebu-health-backend","psql","-U","postgres","-d","postgres","-v","ON_ERROR_STOP=1","-c",
-  "update public.personnel set status='Active' where auth_id='"+user.id+"'"],{stdio:"ignore"});
+assert.equal((await ok(client.rpc("workspace_snapshot"))).permissions.health,true);
+assert.equal((await register(registrationSecret)).status,409);
+await signup.auth.dispose();
+assert.equal((await client.auth.signInWithPassword({email,password:randomUUID()})).error?.code,"invalid_credentials");
 await ok(client.auth.signOut());
 await ok(client.auth.signInWithPassword({email,password}));
 await ok(client.auth.refreshSession());
+await verifyRole("City Health Worker");
 let db=await ok(client.rpc("workspace_snapshot"));
 assert.equal(db.permissions.health,true);
 assert.equal(db.medicineCatalog.length,12);

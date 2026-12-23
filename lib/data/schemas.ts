@@ -4,6 +4,7 @@ import { dateKey } from "../format";
 
 const fullName = z.string().trim().min(2, "Enter a full name.").max(100);
 const email = z.email("Enter a valid email address.").toLowerCase();
+export const MAX_STOCK = 10_000_000;
 export const medicineSchema = z.object({
   name: z
     .string()
@@ -17,7 +18,7 @@ export const medicineSchema = z.object({
     .number({ error: "Enter a valid stock quantity." })
     .int("Use whole units.")
     .min(0, "Stock cannot be negative.")
-    .max(10000000),
+    .max(MAX_STOCK),
   lowStockThreshold: z
     .number({ error: "Enter a valid threshold." })
     .int("Use whole units.")
@@ -86,8 +87,8 @@ export const stockSchema = z.object({
   delta: z
     .number({ error: "Enter a valid quantity change." })
     .int("Use whole units.")
-    .min(-10000000)
-    .max(10000000)
+    .min(-MAX_STOCK)
+    .max(MAX_STOCK)
     .refine((v) => v !== 0, "Enter a nonzero change."),
   note: z.string().trim().min(3, "Explain the stock adjustment.").max(300),
 });
@@ -175,6 +176,7 @@ export const databaseSchema = z.object({
       ]),
       delta: z.number().int(),
       balance: z.number().int().nonnegative(),
+      actorName: z.string().nullable().default(null),
       occurredAt: z.iso.datetime(),
       note: z.string(),
     }),

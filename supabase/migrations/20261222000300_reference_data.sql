@@ -1,4 +1,7 @@
-insert into public.barangays(id,name) values
+do $seed$
+declare v record;
+begin
+  for v in select * from (values
   ('BRG-0001', 'Apas'),
   ('BRG-0002', 'Bacayan'),
   ('BRG-0003', 'Banilad'),
@@ -23,9 +26,25 @@ insert into public.barangays(id,name) values
   ('BRG-0022', 'Punta Princesa'),
   ('BRG-0023', 'Talamban'),
   ('BRG-0024', 'Tisa'),
-  ('BRG-0025', 'Quiot');
+  ('BRG-0025', 'Quiot')
+  ) as reference(id, name) loop
+    insert into public.barangays (id, name) values (v.id, v.name)
+      on conflict (id) do nothing;
+    if not found and not exists (
+      select 1 from public.barangays b where b.id = v.id
+        and (b.name = v.name or (v.id = 'BRG-0014' and b.name = 'Hippodromo')
+          or (v.id = 'BRG-0025' and b.name = 'Quiot Pardo'))
+    ) then
+      raise exception 'Reference ID % is already assigned to another name in barangays. Review its existing references.', v.id;
+    end if;
+  end loop;
+end
+$seed$;
 
-insert into public.medicines(id,name,type,category,unit) values
+do $seed$
+declare v record;
+begin
+  for v in select * from (values
   ('MED-0004', 'Losartan 50 mg', 'Tablet', 'Oral medicines', 'tablets'),
   ('MED-0113', 'Losartan 100 mg', 'Unspecified', 'Unspecified', 'units'),
   ('MED-0003', 'Amlodipine 5 mg', 'Tablet', 'Oral medicines', 'tablets'),
@@ -37,4 +56,16 @@ insert into public.medicines(id,name,type,category,unit) values
   ('MED-0006', 'Cetirizine 10 mg', 'Tablet', 'Oral medicines', 'tablets'),
   ('MED-0118', 'Clopidogrel 75 mg', 'Unspecified', 'Unspecified', 'units'),
   ('MED-0119', 'Multi Vita', 'Unspecified', 'Unspecified', 'units'),
-  ('MED-0120', 'Metformin Hydrochloride', 'Unspecified', 'Unspecified', 'units');
+  ('MED-0120', 'Metformin Hydrochloride', 'Unspecified', 'Unspecified', 'units')
+  ) as reference(id, name, type, category, unit) loop
+    insert into public.medicines (id, name, type, category, unit) values (v.id, v.name, v.type::public.medicine_form, v.category, v.unit)
+      on conflict (id) do nothing;
+    if not found and not exists (
+      select 1 from public.medicines b where b.id = v.id
+        and (b.name = v.name)
+    ) then
+      raise exception 'Reference ID % is already assigned to another name in medicines. Review its existing references.', v.id;
+    end if;
+  end loop;
+end
+$seed$;

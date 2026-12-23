@@ -15,7 +15,7 @@ import {
 } from "./shared";
 import { DetailSheet, FormSheet, type FormField } from "./form-sheet";
 import { RecordActions } from "./record-actions";
-import { medicineReceiptSchema, medicineSchema, stockSchema } from "@/lib/data/schemas";
+import { MAX_STOCK, medicineReceiptSchema, medicineSchema, stockSchema } from "@/lib/data/schemas";
 import { historicalMedicines, stockStatus } from "@/lib/data/selectors";
 import { dateTime, number } from "@/lib/format";
 import {
@@ -105,8 +105,10 @@ export function InventoryPage() {
       { accessorKey: "medicineName", header: "Medicine" },
       { accessorKey: "medicineId", header: "Medicine ID" },
       { accessorKey: "action", header: "Activity" },
-      { accessorKey: "delta", header: "Change" },
-      { accessorKey: "balance", header: "Balance" },
+      { id: "previousQuantity", accessorFn: a => a.balance - a.delta, header: "Previous stock" },
+      { accessorKey: "delta", header: "Units changed", cell: ({ row }) => row.original.delta > 0 ? `+${number(row.original.delta)}` : number(row.original.delta) },
+      { accessorKey: "balance", header: "Updated stock" },
+      { accessorKey: "actorName", header: "Recorded by", cell: ({ row }) => row.original.actorName ?? "Not recorded" },
       {
         accessorKey: "occurredAt",
         header: "Date & time (PHT)",
@@ -227,30 +229,32 @@ export function InventoryPage() {
         <FormSheet
           title="Add medicine"
           description="Select a catalog medicine and enter the quantity received."
-          defaults={{ medicineId: "", quantity: "", lowStockThreshold: 50 }}
+          defaults={{ medicineId: "", currentStock: "", quantity: "", lowStockThreshold: 50 }}
           fields={[
             {
               name: "medicineId", label: "Medicine", type: "select", required: true,
               options: db.medicineCatalog.map(m => ({ value: m.id, label: m.name })),
               selectionDefaults: id => {
                 const medicine = db.medicineCatalog.find(m => m.id === id)!;
-                const inventory = db.medicines.find(m => m.id === id);
+                const inventory = medicinesForHistory.find(m => m.id === id);
                 return {
                   type: medicine.type, category: medicine.category, unit: medicine.unit,
-                  lowStockThreshold: inventory?.lowStockThreshold ?? 50,
+                  currentStock: inventory?.stock ?? 0, lowStockThreshold: inventory?.lowStockThreshold ?? 50,
                 };
               },
             },
             { name: "type", label: "Medicine type", disabled: true },
             { name: "category", label: "Category", disabled: true },
             { name: "unit", label: "Stock unit", disabled: true },
+            { name: "currentStock", label: "Stock before receipt", disabled: true },
             { name: "quantity", label: "Quantity to add", type: "number", required: true },
             { name: "lowStockThreshold", label: "Low stock threshold", type: "number", required: true },
           ]}
           schema={medicineReceiptSchema.strip().refine(
             input => db.medicineCatalog.some(m => m.id === input.medicineId),
             { path: ["medicineId"], message: "Select a medicine from the catalog." },
-          )}
+          ).refine(input => input.quantity + (medicinesForHistory.find(m => m.id === input.medicineId)?.stock ?? 0) <= MAX_STOCK,
+            { path: ["quantity"], message: "The resulting stock cannot exceed 10,000,000 units." })}
           submitLabel="Add stock"
           successMessage="Stock added"
           onSave={async values => execute({ kind: "receive-medicine", input: medicineReceiptSchema.parse(values) })}
@@ -289,7 +293,10 @@ export function InventoryPage() {
               required: true,
             },
           ]}
-          schema={stockSchema}
+          schema={stockSchema.refine(({ delta }) => {
+            const balance = (db.medicines.find(m => m.id === record.id)?.stock ?? record.stock) + delta;
+            return balance >= 0 && balance <= MAX_STOCK;
+          }, { path: ["delta"], message: "The resulting stock must be between 0 and 10,000,000 units." })}
           onSave={async (values) =>
             execute({
               kind: "stock",
@@ -320,15 +327,15 @@ export function InventoryPage() {
       )}
       <ConfirmDialog
         open={Boolean(deletion)}
-        title="Delete medicine?"
-        description="Medicines with distribution records cannot be deleted. Unreferenced medicines and their activity records will be removed."
-        confirmLabel="Delete medicine"
+        title="Archive medicine?"
+        description={`Remove ${deletion?.name ?? "this medicine"} from active inventory? Its stock balance and history are kept. Receiving more stock restores the listing.`}
+        confirmLabel="Archive medicine"
         destructive
         onClose={() => setDeletion(null)}
         onConfirm={async () => {
           try {
             await execute({ kind: "delete-medicine", id: deletion!.id });
-            toast.success("Medicine deleted");
+            toast.success("Medicine archived");
           } catch (error) {
             toast.error((error as Error).message);
           }

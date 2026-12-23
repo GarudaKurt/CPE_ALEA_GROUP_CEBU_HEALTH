@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:db": "node --test scripts/supabase.test.mjs"
+    "test:db": "node --test scripts/supabase.test.mjs scripts/registration-route.test.cjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.14",

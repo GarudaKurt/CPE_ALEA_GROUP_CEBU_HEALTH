@@ -2,7 +2,10 @@
 update public.barangays set name = 'Hippodromo' where id = 'BRG-0014' and name = 'Hipodromo';
 update public.barangays set name = 'Quiot Pardo' where id = 'BRG-0025' and name = 'Quiot';
 
-insert into public.barangays (id, name) values
+do $seed$
+declare v record;
+begin
+  for v in select * from (values
   ('BRG-0026', 'Adlaon'),
   ('BRG-0027', 'Agsungot'),
   ('BRG-0028', 'Babag'),
@@ -57,4 +60,16 @@ insert into public.barangays (id, name) values
   ('BRG-0077', 'Tejero'),
   ('BRG-0078', 'Tinago'),
   ('BRG-0079', 'To-ong Pardo'),
-  ('BRG-0080', 'Zapatera');
+  ('BRG-0080', 'Zapatera')
+  ) as reference(id, name) loop
+    insert into public.barangays (id, name) values (v.id, v.name)
+      on conflict (id) do nothing;
+    if not found and not exists (
+      select 1 from public.barangays b where b.id = v.id
+        and (b.name = v.name)
+    ) then
+      raise exception 'Reference ID % is already assigned to another name in barangays. Review its existing references.', v.id;
+    end if;
+  end loop;
+end
+$seed$;

@@ -76,6 +76,7 @@ export interface InventoryActivity {
     | "Distribution reversal";
   delta: number;
   balance: number;
+  actorName: string | null;
   occurredAt: string;
   note: string;
 }
