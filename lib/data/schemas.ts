@@ -149,6 +149,7 @@ const storedMedicine = medicineSchema.extend({
   updatedAt: z.iso.datetime(),
   outOfStockAt: z.iso.datetime().nullable(),
 });
+const storedApplicant = applicantSchema.extend({ id: z.string(), registeredAt: z.iso.datetime() });
 export const databaseSchema = z.object({
   version: z.literal(DATABASE_VERSION),
   medicineCatalog: z.array(storedMedicine.pick({ id: true, name: true, type: true, category: true, unit: true })),
@@ -158,10 +159,8 @@ export const databaseSchema = z.object({
   users: z.array(
     userSchema.extend({ id: z.string(), registeredAt: z.iso.datetime() }),
   ),
-  applicants: z.array(applicantSchema.extend({
-    id: z.string(),
-    registeredAt: z.iso.datetime(),
-  })),
+  applicants: z.array(storedApplicant),
+  archivedApplicants: z.array(storedApplicant).default([]),
   distributions: z.array(distributionSchema.safeExtend({ id: z.string() })),
   activities: z.array(
     z.object({

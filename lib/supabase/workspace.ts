@@ -3,7 +3,10 @@ import type { Command } from "@/types/domain";
 import { databaseSchema } from "@/lib/data/schemas";
 import { supabase } from "./client";
 
-const snapshot = databaseSchema.extend({ permissions: z.object({ admin: z.boolean(), health: z.boolean() }) });
+const snapshot = databaseSchema.extend({
+  permissions: z.object({ admin: z.boolean(), health: z.boolean(), applicants: z.boolean().optional() })
+    .transform(p => ({ ...p, applicants: p.applicants ?? p.health })),
+});
 export type Workspace = z.infer<typeof snapshot>;
 
 // Postgres emits UTC offsets; workspace forms use ISO UTC with a Z suffix.
@@ -20,6 +23,17 @@ export async function readWorkspace(): Promise<Workspace> {
   if (error) throw new Error(error.message);
   if (!data) throw new Error("Your account does not have active department access.");
   return snapshot.parse(normalizeTimestamps(data));
+}
+
+const historyRow = z.object({
+  medicineName: z.string(), type: z.string(), unit: z.string(), quantity: z.number().int(),
+  distributedAt: z.iso.datetime(), consumedAt: z.iso.datetime().nullable(),
+});
+export type ApplicantHistoryRow = z.infer<typeof historyRow>;
+export async function readApplicantHistory(id: string, signal: AbortSignal): Promise<ApplicantHistoryRow[]> {
+  const { data, error } = await supabase().rpc("applicant_medicine_history", { person_id: id }).abortSignal(signal);
+  if (error) throw new Error(error.message);
+  return z.array(historyRow).parse(normalizeTimestamps(data));
 }
 
 export async function writeCommand(command: Command, revision: number): Promise<string> {

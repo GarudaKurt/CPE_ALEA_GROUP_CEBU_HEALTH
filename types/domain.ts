@@ -113,6 +113,7 @@ export type Command =
   | { kind: "stock"; id: string; delta: number; note: string }
   | { kind: "delete-medicine"; id: string }
   | { kind: "save-applicant"; id?: string; input: ApplicantInput }
+  | { kind: "delete-applicant"; id: string }
   | { kind: "save-distribution"; id?: string; input: DistributionInput }
   | { kind: "delete-distribution"; id: string }
   | { kind: "save-user"; id?: string; input: UserInput }

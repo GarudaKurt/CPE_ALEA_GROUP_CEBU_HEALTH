@@ -27,7 +27,8 @@ export function DistributionWorkflow({
   const [registrationTime, setRegistrationTime] = useState<string | null>(null);
   const [startedAt] = useState(() => new Date().toISOString());
   if (!db) return null;
-  const selected = db.applicants.find((person) => person.id === selectedId);
+  const selected = db.applicants.find(person => person.id === selectedId)
+    ?? (selectedId === record?.applicantId ? db.archivedApplicants.find(person => person.id === selectedId) : undefined);
   const matches = searchApplicants(db.applicants, query);
   const previousMedicine = record && db.archivedMedicines.find(m => m.id === record.medicineId);
   const medicineChoices = previousMedicine ? [...db.medicines, previousMedicine] : db.medicines;

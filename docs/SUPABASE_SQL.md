@@ -62,6 +62,7 @@ If both registration choices produce Cebu City Worker profiles, apply the regist
 | [Immediate staff sign-in](../supabase/migrations/20261223000300_immediate_staff_signup.sql) | Preserves the role and name on each permitted signup and protects pre-existing personnel identities with auto-confirm enabled. |
 | [Inventory management](../supabase/migrations/20261224000100_inventory_management.sql) | Audited stock movements, reversible inventory archiving and role-scoped inventory reads. Apply before deploying the updated inventory page. |
 | [Registration roles](../supabase/migrations/20261224000200_registration_roles.sql) | Removes the obsolete city-worker provisioning trigger and records the permit-authorized role for new registrations. |
+| [Applicant Management access](../supabase/migrations/20261224000300_applicant_management_access.sql) | Grants active city workers applicant CRUD and individual medicine histories. Archives applicants referenced by distributions. |
 
 Apply pending migrations in timestamp order. Initial stock is zero. Receipts establish actual quantities. Multi Vita and Metformin Hydrochloride have no assumed dosage. The runtime uses the database directory for applicant forms, filters, distribution history and reports.
 
@@ -89,7 +90,7 @@ Indexes cover normalized medicine names, normalized applicant identity, applican
 | --- | --- |
 | Signed out | Public auth screens. No department data. |
 | Inactive or missing personnel | No operational workspace. |
-| Active Cebu City Worker | Inventory overview, inventory browsing and personal preferences. |
+| Active Cebu City Worker | Inventory overview, inventory browsing, applicant management including individual medicine history, and personal preferences. |
 | Active City Health Worker | Inventory, receipts and adjustments, applicant registration/history, medicine distributions and operational reports. |
 | Active administrator | All worker operations plus creating, updating, activating and removing personnel access. |
 
@@ -100,7 +101,7 @@ The browser calls `public.workspace_snapshot()` to obtain a single consistent, r
 | Workflow | Command or data source |
 | --- | --- |
 | Add stock from catalog, edit metadata, adjust stock, archive listing | Active health workers and administrators use `receive-medicine`, `save-medicine`, `stock` and `delete-medicine`. Archiving keeps the balance, distributions and ledger. Receiving stock restores the same ID. Existing distributions can be corrected or reversed while archived. New distributions require an active listing. |
-| Register, edit, search, filter or view applicants | `save-applicant` and the authorized snapshot. Scan Form fills a draft on the workstation. The manual save uses the same registration command. |
+| Register, edit, search, filter, view or delete applicants | Both worker roles and administrators use `save-applicant`, `delete-applicant` and the authorized snapshot. Deletion archives applicants with distributions and removes unreferenced rows. Only active applicants appear in registration and new distribution searches. City workers can read a single active applicant’s medicine history through `applicant_medicine_history(person_id)`. |
 | Create, correct, record consumption or remove distribution | `save-distribution`, `delete-distribution`. Corrections reverse the prior stock movement and apply the replacement atomically. |
 | Reports and overview | Calculated from the authorized snapshot, including print filters and totals. |
 | Register, edit or deactivate personnel | `save-user`, `delete-user`. Deactivate staff referenced by audit history. Removing personnel access and deleting an Auth identity are separate administrative operations. |
@@ -115,7 +116,7 @@ After a revision conflict, reload and review the latest values before submitting
 - [ ] Review the migration list and apply to staging. Verify the catalog, barangay labels and RLS settings with the SQL below.
 - [ ] Confirm the email sender and redirect destinations on the deployed domain. Create an account and verify that the dashboard opens immediately. Sign out, sign in again, test a duplicate signup and recover the password.
 - [ ] With a health worker, receive stock, register a fictional applicant, issue medicine, correct the quantity, record consumption and print a filtered report. Verify the stock ledger and applicant history. Exercise the physical scanner on a configured workstation.
-- [ ] Verify a city worker can read inventory, cannot access applicant records or write stock, and can save personal preferences. Deactivate the test user and verify the next workspace read is denied.
+- [ ] Verify a city worker can manage applicants, read an individual applicant’s medicine history, browse inventory and save preferences. Verify that stock and distribution writes are denied. Deactivate the test user and verify the next workspace read is denied.
 - [ ] Confirm the first production administrator, backup/restore procedure and assigned personnel before releasing access.
 
 ```sql

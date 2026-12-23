@@ -1,5 +1,6 @@
 "use client";
 import type { Applicant } from "@/types/domain";
+import { useEffect, useState } from "react";
 import { useData } from "./data-provider";
 import { dateTime, number } from "@/lib/format";
 import { distributionRows } from "@/lib/data/selectors";
@@ -11,7 +12,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import type { ColumnDef } from "@tanstack/react-table";
-import type { DistributionRow } from "@/lib/data/selectors";
+import { readApplicantHistory, type ApplicantHistoryRow } from "@/lib/supabase/workspace";
 import { DataTable } from "./shared";
 import { Button } from "@/components/ui/button";
 import { applicantFullName } from "@/lib/applicant-name";
@@ -54,7 +55,7 @@ export function ApplicantInformation({ applicant }: { applicant: Applicant }) {
   );
 }
 
-const historyColumns: ColumnDef<DistributionRow>[] = [
+const historyColumns: ColumnDef<ApplicantHistoryRow>[] = [
   { accessorKey: "medicineName", header: "Medicine name" },
   { accessorKey: "type", header: "Medicine type" },
   {
@@ -76,9 +77,34 @@ const historyColumns: ColumnDef<DistributionRow>[] = [
 export function ApplicantHistory({ applicantId }: { applicantId: string }) {
   const { db } = useData();
   if (!db) return null;
-  const history = distributionRows(db).filter(
-    (row) => row.applicantId === applicantId,
-  );
+  if (!db.permissions.health) {
+    return <CityWorkerHistory key={`${applicantId}-${db.revision}`} applicantId={applicantId} />;
+  }
+  return <HistoryTable key={applicantId} history={distributionRows(db).filter(row => row.applicantId === applicantId)} />;
+}
+
+function CityWorkerHistory({ applicantId }: { applicantId: string }) {
+  const [history, setHistory] = useState<ApplicantHistoryRow[] | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    readApplicantHistory(applicantId, controller.signal).then(rows => {
+      if (!controller.signal.aborted) setHistory(rows);
+    }).catch(() => {
+      if (!controller.signal.aborted) setError(true);
+    });
+    return () => controller.abort();
+  }, [applicantId, attempt]);
+  if (error) return <div role="alert">Unable to load medicine history. <Button variant="link" onClick={() => {
+    setError(false);
+    setAttempt(n => n + 1);
+  }}>Try again</Button></div>;
+  if (!history) return <p role="status">Loading medicine history…</p>;
+  return <HistoryTable history={history} />;
+}
+
+function HistoryTable({ history }: { history: ApplicantHistoryRow[] }) {
   return (
     <section className="applicant-history">
       <h3>
@@ -86,7 +112,6 @@ export function ApplicantHistory({ applicantId }: { applicantId: string }) {
       </h3>
       {history.length ? (
         <DataTable
-          key={applicantId}
           data={history}
           columns={historyColumns}
           defaultSize="10"

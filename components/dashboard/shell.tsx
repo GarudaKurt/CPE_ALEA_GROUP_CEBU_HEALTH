@@ -60,7 +60,8 @@ function Workspace({ children }: { children: ReactNode }) {
   const { db, error, reload, logout } = useData();
   const permitted = (href: string) => {
     if (href === "/dashboard/users") return db?.permissions.admin;
-    if (["/dashboard/applicants", "/dashboard/distribution", "/dashboard/reports"].includes(href)) return db?.permissions.health;
+    if (href === "/dashboard/applicants") return db?.permissions.applicants;
+    if (["/dashboard/distribution", "/dashboard/reports"].includes(href)) return db?.permissions.health;
     return true;
   };
   function signOut() { void logout().catch(e => toast.error(e.message)); }

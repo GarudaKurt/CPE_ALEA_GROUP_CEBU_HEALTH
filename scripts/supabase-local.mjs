@@ -51,7 +51,9 @@ async function verifyRole(expected) {
   assert.equal(user.app_metadata.registration_role,expected);
   const profile = await ok(client.from("personnel").select("role").eq("auth_id",user.id).single());
   assert.equal(profile.role,expected);
-  assert.equal((await ok(client.rpc("workspace_snapshot"))).permissions.health,expected==="City Health Worker");
+  const {permissions} = await ok(client.rpc("workspace_snapshot"));
+  assert.equal(permissions.health,expected==="City Health Worker");
+  assert.equal(permissions.applicants,true);
 }
 const cityEmail = "city-" + randomUUID() + "@example.test";
 assert.equal((await register(registrationSecret,"Cebu City Worker",cityEmail)).status,201);

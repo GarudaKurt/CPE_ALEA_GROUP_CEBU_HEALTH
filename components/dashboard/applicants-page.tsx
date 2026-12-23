@@ -2,22 +2,24 @@
 import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { UserPlus } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Label } from "@/components/ui/label";
 import { GENDERS, type Applicant } from "@/types/domain";
 import { dateKey, dateTime, number } from "@/lib/format";
 import { useData } from "./data-provider";
-import { DataTable, FilterSelect, PageHeading } from "./shared";
+import { ConfirmDialog, DataTable, FilterSelect, PageHeading } from "./shared";
 import { RecordActions } from "./record-actions";
 import { ApplicantForm } from "./applicant-form";
 import { ApplicantDetails } from "./applicant-details";
-import { applicantMiddleInitial } from "@/lib/applicant-name";
+import { applicantFullName, applicantMiddleInitial } from "@/lib/applicant-name";
 import { searchApplicants } from "@/lib/data/applicants";
 
 type ApplicantRow = Applicant & { barangay: string };
 export function ApplicantsPage() {
-  const { db } = useData();
+  const { db, execute } = useData();
+  const [deletion, setDeletion] = useState<Applicant | null>(null);
   const [editor, setEditor] = useState<{
     mode: "add" | "edit" | "view";
     id?: string;
@@ -72,13 +74,14 @@ export function ApplicantsPage() {
           <RecordActions
             onView={() => setEditor({ mode: "view", id: row.original.id })}
             onEdit={() => setEditor({ mode: "edit", id: row.original.id })}
+            onDelete={() => setDeletion(row.original)}
           />
         ),
       },
     ],
     [],
   );
-  if (!db) return null;
+  if (!db?.permissions.applicants) return null;
   const rows = db.applicants
     .filter(
       (person) =>
@@ -194,6 +197,23 @@ export function ApplicantsPage() {
           onEdit={() => setEditor({ mode: "edit", id: applicant.id })}
         />
       )}
+      <ConfirmDialog
+        open={Boolean(deletion)}
+        title="Delete applicant?"
+        description={`Remove ${deletion ? applicantFullName(deletion) : "this applicant"} from Applicant Management? If they have received medicine, their record will be archived to preserve their history.`}
+        confirmLabel="Delete applicant"
+        destructive
+        onClose={() => setDeletion(null)}
+        onConfirm={async () => {
+          if (!deletion) return;
+          try {
+            await execute({ kind: "delete-applicant", id: deletion.id });
+            toast.success("Applicant removed");
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Unable to remove applicant.");
+          }
+        }}
+      />
     </>
   );
 }
