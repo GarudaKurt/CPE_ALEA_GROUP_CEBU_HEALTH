@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useData } from "./data-provider";
 import { PageHeading } from "./shared";
 import { FormSheet } from "./form-sheet";
+import { ArduinoSettings } from "./arduino-settings";
 import { preferencesSchema } from "@/lib/data/schemas";
 
 export function SettingsPage() {
@@ -84,6 +85,7 @@ export function SettingsPage() {
 
           </div>
         </section>
+        <ArduinoSettings />
       </div>
       {editing && (
         <FormSheet
